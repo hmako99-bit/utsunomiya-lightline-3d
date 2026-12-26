@@ -55,7 +55,11 @@ blender --background --factory-startup --python assets/blender/build_bridge.py
 blender --background --factory-startup --python assets/blender/build_tree.py
 blender --background --factory-startup --python assets/blender/build_cars.py
 blender --background --factory-startup --python assets/blender/build_people.py
+blender --background --factory-startup --python assets/blender/build_streetscape.py
 ```
+
+- `build_people.py` は歩行者と車内の乗客（`passenger.glb`）を作ります。形の計算に時間がかかるため、途中結果を一時フォルダに保存し、次回から使い回します。
+- `build_streetscape.py` は中央分離帯の植栽、植樹ます、柱の台座（`streetscape.glb`）を作ります。植栽には遠景用の簡略版も含みます。
 
 ## 出典
 
