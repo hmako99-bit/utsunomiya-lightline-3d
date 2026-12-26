@@ -2545,7 +2545,7 @@ float mN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const o = Q.rt, E = ENV[GAME.env], w = o.main.width, h = o.main.height; let did = false; WET.uPlane.value = y;
     // 標準画質の映り込みは2フレームに1回だけ描き直す
     nearU.value = !WALK.on && (GAME.camMode === 'chase' || GAME.camMode === 'hero') ? 1 : 0;
-    const riv = o.refl && Q.tier === 'high' && FS > RIVER[0] - 160 && FS < RIVER[1] + 160 && (camera.position.y - riverY) > 0.5; rivOn.value = 0;
+    const riv = o.refl && Q.tier !== 'low' && FS > RIVER[0] - 160 && FS < RIVER[1] + 160 && (camera.position.y - riverY) > 0.5; rivOn.value = 0;
     if (riv) { WET.uPlane.value = riverY; did = renderReflection(riverY, FS); rivOn.value = did ? (GAME.env === 'sunset' || GAME.env === 'rain' ? 0.6 : 1) : 0; } else if (o.refl && WET.uWet.value > 0) { if (Q.tier === 'mid' && (Q.fr = (Q.fr || 0) + 1) % 2 === 0 && WET.uReflOn.value) did = 'kept'; else did = renderReflection(y, FS); } if (!did) { WET.uReflOn.value = 0; WET.uRefl.value = blackTex; }
     if (did === true) renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(o.main); renderer.render(scene, camera); renderer.shadowMap.autoUpdate = true;
@@ -2779,7 +2779,7 @@ float mN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const fx = Math.cos(p.heading) * GAME.dir, fz = -Math.sin(p.heading) * GAME.dir;
     if (mode === 'cab') { cabCam(); return; }
     const wide = camera.aspect < 0.8 ? 1.4 : 1; // 縦画面では引いて編成全体を収める
-    let sd = o.side * GAME.dir, up = o.up; if (mode === 'chase' && SHELTER3 && GAME.sHero < 80) { sd = 5.2 * GAME.dir; up = 4.9; } // 東口は上屋の屋根をよけて線路側から
+    let sd = o.side * GAME.dir, up = o.up; if (mode === 'chase' && SHELTER3 && GAME.sHero < 80) { sd = (wide > 1 ? 0.7 : 5.2) * GAME.dir; up = wide > 1 ? 4.2 : 4.9; } // 東口は上屋の屋根をよけて線路側から
     if (mode === 'hero') { // 線路に沿った位置から、建物に入らず見通しのきく候補を選ぶ
       const D = GAME.dir, base = D > 0 ? LANE_LRT_MAIN : LANE_LRT_OPP, g = sampleRoute(GAME.sHero + D * o.tgtFwd, base); let best = null;
       for (const [f, l] of [[o.fwd, o.side], [22, 6.5], [22, -6.5], [19, 4.6], [24, -9.5], [16, 3.8]]) {
