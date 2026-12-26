@@ -380,7 +380,7 @@ def empty(name, loc):
     return e
 
 
-def export(name, objs, level=7):
+def export(name, objs, level=7, images=False):
     if 'noexport' in args():
         return
     path = os.path.join(MODELS, name)
@@ -389,7 +389,7 @@ def export(name, objs, level=7):
         o.select_set(True)
     # 確認用テクスチャは GLB に入れない
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
-                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_image_format='NONE', export_animations=False,
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_image_format='JPEG' if images else 'NONE', export_image_quality=86, export_animations=False,
                               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=level,
                               export_draco_position_quantization=14, export_draco_normal_quantization=12, export_draco_color_quantization=9, export_draco_texcoord_quantization=11)
     b = open(path, 'rb').read()

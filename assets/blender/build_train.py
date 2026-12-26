@@ -67,38 +67,7 @@ def seat(b, x, z, d):
     b.tube('LRT_Metal', [(x - 0.29 * d, 1.45, z - 0.20), (x - 0.33 * d, 1.62, z - 0.17), (x - 0.33 * d, 1.62, z + 0.17), (x - 0.29 * d, 1.45, z + 0.20)], 0.014, 4, '#2b2e32', caps='')
 
 
-PEOPLE = [('#34495e', '#221c19'), ('#7a3b3b', '#2a201b'), ('#d8d2c4', '#4a3424'), ('#3e5b45', '#16120f'), ('#8894a3', '#8d8a86'), ('#a9813a', '#1f1814')]
-
-
-def rider(b, x, z, n, stand=False, d=1):
-    """窓越しに見える乗客。肩・腕・首・髪のある姿で、座る人は手をひざに、立つ人は片手でつり革を持つ"""
-    top, hair = PEOPLE[n % 6]
-    y, SK, fem = 0.44 if stand else 0.0, ('#d9ac8b', '#cfa07c', '#e2b797')[n % 3], n % 2 == 1
-    k = 0.95 if fem else 1.0
-    P = lambda u, v, w: (x + u * d, v + y, z + w * k)
-    if stand:
-        for q in (-0.085, 0.085):
-            b.tube('LRT_Plain', [(x, 1.36, z + q), (x + 0.01 * d, 0.90, z + q), (x, 0.44, z + q)], [0.088, 0.066, 0.050], 7, '#23272f', caps='')
-            b.box('LRT_Plain', (x + 0.04 * d, 0.405, z + q), (0.25, 0.07, 0.09), '#17181a', bevel=0.012, skip='-y')
-    else:
-        for q in (-0.09, 0.09):
-            b.tube('LRT_Plain', [(x - 0.06 * d, 0.94, z + q), (x + 0.34 * d, 0.95, z + q), (x + 0.39 * d, 0.90, z + q), (x + 0.38 * d, 0.45, z + q)], [0.085, 0.072, 0.066, 0.048], 7, '#2b303a', caps='')
-    # 胴：腰から肩へ広がり、首の付け根へすぼまる
-    b.lathe('LRT_Plain', [(0.82, 0), (0.86, 0.14), (0.95, 0.30), (1.0, 0.42), (0.94, 0.50), (0.66, 0.555), (0.32, 0.585)], 12, top, Matrix.Translation((x, 0.88 + y, z)), (0.122, 1, 0.200 * k))
-    for q in (-1, 1):
-        up = stand and q == (1 if n % 4 < 2 else -1)
-        L = [P(0, 1.385, 0.185 * q), P(0.04, 1.52, 0.27 * q), P(0.09, 1.78, 0.20 * q)] if up else [P(0, 1.385, 0.185 * q), P(-0.02, 1.14, 0.245 * q), P(0.17 if not stand else 0.05, 0.985 if not stand else 0.90, (0.12 if not stand else 0.24) * q)]
-        b.tube('LRT_Plain', L, [0.062, 0.050, 0.038], 7, top, caps='')
-        b.ball('LRT_Plain', L[-1], (0.040, 0.034, 0.034), SK, 6, 4)
-    b.cyl('LRT_Plain', P(0, 1.43, 0), P(0.012, 1.56, 0), 0.048, seg=8, col=SK, caps='')
-    b.ball('LRT_Plain', P(0.016, 1.628, 0), (0.088, 0.112, 0.072), SK, 12, 8)
-    b.ball('LRT_Plain', P(0.104, 1.612, 0), (0.014, 0.020, 0.012), SK, 5, 4)
-    for q in (-1, 1): b.ball('LRT_Plain', P(0.0, 1.622, 0.074 * q), (0.018, 0.027, 0.010), SK, 5, 4)
-    b.ball('LRT_Plain', P(-0.012, 1.672, 0), (0.094, 0.086, 0.082), hair, 12, 8)
-    b.ball('LRT_Plain', P(-0.045, 1.630 if not fem else 1.585, 0), (0.062, 0.085 if not fem else 0.135, 0.076 if not fem else 0.082), hair, 10, 7)
-
-
-def interior(b, x0, x1, seats, folk, poles):
+def interior(b, x0, x1, seats, poles):
     n = round((x1 - x0) / 1.8)
     for i in range(n):
         a, c = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
@@ -115,7 +84,6 @@ def interior(b, x0, x1, seats, folk, poles):
     for x, z in poles:
         b.cyl('LRT_Metal', (x, 0.38, z), (x, 3.04, z), 0.018, seg=6, col=YRAIL, caps='')
     for x, z, d in seats: seat(b, x, z, d)
-    for i, (x, z, st, d) in enumerate(folk): rider(b, x, z, i, st, d)
 
 
 def side_tools(b, S, k, wins, doors, x0, x1):
@@ -403,8 +371,7 @@ def build_end():
             g.append(((a, c), [w for w in ww if a < w[0] < c]))
         lining(b, k, g, dd, REAR, 1.62)
     seats = [(-0.55, 0.98, -1), (-0.55, 0.53, -1), (-1.75, 0.98, 1), (-1.75, 0.53, 1), (-0.55, -0.98, -1), (-0.55, -0.53, -1), (-1.75, -0.98, 1), (-1.75, -0.53, 1), (-3.0, -0.98, 1), (-3.0, -0.53, 1), (-3.85, -0.98, 1), (-3.85, -0.53, 1)]
-    folk = [(-0.55, 0.98, False, -1), (-1.75, -0.98, False, 1), (-3.0, -0.98, False, 1), (-0.55, -0.53, False, -1), (-3.6, 0.35, True, 1), (0.45, 0.25, True, -1), (-3.85, -0.53, False, 1)]
-    interior(b, REAR, 1.62, seats, folk, [(0.1, 0.78), (0.1, -0.78), (1.42, 0.78), (1.42, -0.78), (-2.62, 0.78), (-4.1, 0.78)])
+    interior(b, REAR, 1.62, seats, [(0.1, 0.78), (0.1, -0.78), (1.42, 0.78), (1.42, -0.78), (-2.62, 0.78), (-4.1, 0.78)])
     bogie(b, BG)
     # 屋上
     rails(b, -4.45, 0.35)
@@ -716,13 +683,12 @@ def build_mid():
         segs = [((X0, d[0]), spans if f > 0 else []), ((d[1], X1), spans if f < 0 else [])]
         lining(b, k, [((a, c), sorted(w)) for (a, c), w in segs], [d], X0, X1)
     cap_roof(b, S, X1); under(b, S, X0, X1, 0); end_wall(b, S, X0, -1); end_wall(b, S, X1, 1)
-    seats, folk = [], []
+    seats = []
     for x, d in ((-0.55, 1), (0.55, -1)):
         for z in (0.98, 0.53, -0.98, -0.53): seats.append((x, z, d))
     for x in (1.55, 2.45): seats += [(x, 0.98, 1), (x, 0.53, 1)]
     for x in (-1.55, -2.45): seats += [(x, -0.98, -1), (x, -0.53, -1)]
-    folk = [(-0.55, 0.98, False, 1), (0.55, -0.98, False, -1), (1.55, 0.98, False, 1), (-1.55, -0.53, False, -1), (2.45, 0.53, False, 1), (3.4, -0.2, True, 1), (-2.45, -0.98, False, -1), (-3.3, 0.3, True, -1), (0.55, 0.53, False, -1)]
-    interior(b, X0, X1, seats, folk, [(3.0, -0.78), (4.45, -0.78), (-3.0, 0.78), (-4.45, 0.78), (-1.1, 0.3), (1.1, -0.3)])
+    interior(b, X0, X1, seats, [(3.0, -0.78), (4.45, -0.78), (-3.0, 0.78), (-4.45, 0.78), (-1.1, 0.3), (1.1, -0.3)])
     bogie(b, 0)
     rails(b, -4.45, 4.45)
     hvac(b, -2.95, 2.0); hvac(b, 2.95, 2.0)
