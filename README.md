@@ -1,1 +1,63 @@
-# utsunomiya-lightline-3d
+# 宇都宮ライトライン 3D運転ゲーム
+
+宇都宮駅東口から芳賀・高根沢工業団地まで、全線14.6km・19停留場を走るブラウザ3Dゲームです。
+車両・停留場・樹木・車・人・橋などの主要な3Dモデルは、すべて Blender の Python スクリプトで作っています。
+
+![雨上がり](docs/4_after_rain.jpg)
+
+| 停留場 | 鬼怒川橋梁と日光連山 | 夕暮れ |
+| --- | --- | --- |
+| ![停留場](docs/1_station.jpg) | ![鬼怒川橋梁](docs/5_kinugawa_nikko.jpg) | ![夕暮れ](docs/6_sunset.jpg) |
+
+## 遊び方
+
+- 右のワンハンドルを下げると加速、上げるとブレーキ。
+- R25 などの急カーブは制限速度（15km/h）を守る。超えると ATS が働き減点。
+- 停留場では停止位置に合わせて止め、ドアを開ける。
+- 視点は「追従・運転台・斜め・俯瞰」、時間帯は「雨上がり・昼・夕暮れ・ナイト」。「街を散策」で歩いて回れる。
+- 重いときは「画質」を「標準」か「軽」に切り替える。
+
+## 手元で動かす
+
+GLB を読み込むため、ファイルを直接開かず、ローカルサーバー経由で開いてください。
+
+```
+python -m http.server 8000
+```
+
+ブラウザで `http://localhost:8000/` を開きます。GitHub Pages にはこのまま置けます（ビルド不要）。
+
+## 構成
+
+| 場所 | 内容 |
+| --- | --- |
+| `index.html` | 画面と操作系 |
+| `js/game.js` | ゲーム本体・描画 |
+| `js/assets.js` | GLB の読み込みと読み込み画面 |
+| `js/route-data.js` | 線形・標高・沿線の建物と道路のデータ |
+| `js/sound-data.js` | 音声データ |
+| `assets/models/*.glb` | Draco 圧縮済みモデル |
+| `assets/blender/*.py` | モデルを作るスクリプト |
+| `assets/blender/blend/*.blend` | Blender の元ファイル |
+
+## モデルを作り直す
+
+Blender 5.3 をコマンドラインで使います。`norender` を付けると確認画像を省きます。
+
+```
+blender --background --factory-startup --python assets/blender/build_train.py -- end
+blender --background --factory-startup --python assets/blender/build_train.py -- mid
+blender --background --factory-startup --python assets/blender/build_train.py -- bellows
+blender --background --factory-startup --python assets/blender/build_station.py
+blender --background --factory-startup --python assets/blender/build_props.py -- pole
+blender --background --factory-startup --python assets/blender/build_props.py -- signal
+blender --background --factory-startup --python assets/blender/build_bridge.py
+blender --background --factory-startup --python assets/blender/build_tree.py
+blender --background --factory-startup --python assets/blender/build_cars.py
+blender --background --factory-startup --python assets/blender/build_people.py
+```
+
+## 出典
+
+- 地図データ © OpenStreetMap contributors, Overture Maps
+- 個人が作った非公式のゲームで、宇都宮ライトレール株式会社とは関係ありません。
