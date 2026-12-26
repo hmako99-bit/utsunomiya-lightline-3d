@@ -110,6 +110,7 @@
     border: 2px solid #ef4444; background: #fff; color: #111827;
     font-size: 10px; font-weight: 900; line-height: 1.25;
   }
+  .cap-read { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px 0 2px; font-size: 11px; font-weight: 700; opacity: 0.86; } .cap-read b { min-width: 26px; padding: 2px 4px; border-radius: 4px; background: #fff; color: #15171a; font-size: 14px; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
   .limit-badge.warn { background: #ef4444; color: #fff; }
   .lim-row { display: none; align-items: center; gap: 9px; margin-top: 6px; padding: 5px 8px; border-radius: 10px; background: #f4c400; color: #15171a; font-size: 12px; font-weight: 700; line-height: 1.3; }
   .lim-row b { flex: none; min-width: 32px; padding: 3px 5px; border: 2px solid #15171a; border-radius: 4px; background: #fff; font-size: 18px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
@@ -380,7 +381,7 @@
   <!-- CENTER DOCK: Speed, Doors, Horn, Camera, German Tram Liveries -->
   <div class="center-dock">
     <div class="center-row">
-      <span class="speed-read" id="speed-val">0</span><span class="unit">km/h</span>
+      <span class="speed-read" id="speed-val">0</span><span class="unit">km/h</span><span class="cap-read" title="この区間の最高速度">最高<b id="cap-val">40</b></span>
       <button type="button" class="ui-btn" id="btn-doors">ドア</button>
       <button type="button" class="ui-btn" id="btn-horn">警笛</button>
       <button type="button" class="ui-btn" id="btn-eb-quick" style="border-color:#ef4444;color:#fecaca;">非常EB</button>

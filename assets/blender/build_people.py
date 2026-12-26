@@ -739,7 +739,10 @@ for k, D in DD.items(): W += finish('Walk_' + k, D, D['P'], WALK_PROP[k], mat, C
 for D in DD.values(): bpy.data.objects.remove(D['L'])
 for o in O:
     P = coords(o); print('@@ foot', o.name, 'min %.4f' % P[:, 1].min(), 'height %.3f' % P[:, 1].max())
-if len(DD) == 4 and not QUICK: export('passenger.glb', O + N + W, images=True)
+if len(DD) == 4 and not QUICK:
+    # 画像は WebP。色は 1536px に縮め、法線（折り目と上着の範囲）は 1024px のまま
+    bpy.data.images['folk_color'].scale(1536, 1536)
+    export('passenger.glb', O + N + W, images='WEBP', quality=64, quant=(12, 10, 8, 12))
 if 'norender' not in args():
     # 確認用：法線の青はマスクなので、レンダーでは z を作り直し、上着に色を付ける
     nt = mat.node_tree; nd = nt.nodes; q = next(n for n in nd if n.type == 'NORMAL_MAP'); ni = next(n for n in nd if n.type == 'TEX_IMAGE' and n.image == iN); ci = next(n for n in nd if n.type == 'TEX_IMAGE' and n.image == iC); b = nd['Principled BSDF']

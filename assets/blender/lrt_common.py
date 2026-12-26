@@ -44,6 +44,9 @@ MATS = {  # 名前: (下地色, metallic, roughness, emission強さ, alpha, coat
     'LRT_Leaf': ('#ffffff', 0.0, 0.9, 0, 1, 0),
     'LRT_Cam': ('#5a6a72', 0.0, 0.4, 0.6, 1, 0),
     'LRT_Mirror': ('#ffffff', 1.0, 0.03, 0, 1, 0),
+    'LRT_HWall': ('#ffffff', 0.0, 0.84, 0, 1, 0),   # 建物の外壁（uv.x×8 = 仕上げの種類、ゲーム側で目地と凹凸を足す）
+    'LRT_HGlass': ('#5d7480', 0.0, 0.06, 0, 1, 0),  # 建物の窓（ゲーム側で部屋の奥行きを描く）
+    'LRT_Letter': ('#ffffff', 0.0, 0.45, 0, 1, 0),  # 看板の立体文字（夜は文字の色で光る）
     'LRT_Decal': ('#ffffff', 0.0, 0.4, 0, 0.0, 0),
 }
 
@@ -324,7 +327,7 @@ class MB:
 
 
 # --- 隙間影（AO）を頂点カラーへ焼く ------------------------------------------------
-def bake_ao(objs, strength=0.7, dist=0.6, rays=36, ground=None, skip=('LRT_Light', 'LRT_Lamp', 'LRT_Head', 'LRT_Tail', 'LRT_Dest', 'LRT_Meter', 'LRT_Info', 'LRT_Glass', 'LRT_Pane', 'LRT_Decal', 'LRT_Cam', 'LRT_Mirror'), occl_skip=('LRT_Glass', 'LRT_Pane', 'LRT_Decal')):
+def bake_ao(objs, strength=0.7, dist=0.6, rays=36, ground=None, span=40, skip=('LRT_Light', 'LRT_Lamp', 'LRT_Head', 'LRT_Tail', 'LRT_Dest', 'LRT_Meter', 'LRT_Info', 'LRT_Glass', 'LRT_Pane', 'LRT_Decal', 'LRT_Cam', 'LRT_Mirror', 'LRT_Letter'), occl_skip=('LRT_Letter', 'LRT_Glass', 'LRT_Pane', 'LRT_Decal')):
     V, P = [], []
     for o in objs:
         k = len(V)
@@ -332,7 +335,7 @@ def bake_ao(objs, strength=0.7, dist=0.6, rays=36, ground=None, skip=('LRT_Light
         P += [[i + k for i in p.vertices] for p in o.data.polygons if o.data.materials[p.material_index].name not in occl_skip]
     if ground is not None:
         k = len(V)
-        V += [Vector((x, y, ground)) for x, y in ((-40, -40), (40, -40), (40, 40), (-40, 40))]
+        V += [Vector((x, y, ground)) for x, y in ((-span, -span), (span, -span), (span, span), (-span, span))]
         P.append([k, k + 1, k + 2, k + 3])
     bvh = BVHTree.FromPolygons(V, P)
     dirs = []
@@ -380,7 +383,7 @@ def empty(name, loc):
     return e
 
 
-def export(name, objs, level=7, images=False):
+def export(name, objs, level=7, images=False, quality=86, quant=(14, 12, 9, 11)):
     if 'noexport' in args():
         return
     path = os.path.join(MODELS, name)
@@ -389,9 +392,9 @@ def export(name, objs, level=7, images=False):
         o.select_set(True)
     # 確認用テクスチャは GLB に入れない
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
-                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_image_format='JPEG' if images else 'NONE', export_image_quality=86, export_animations=False,
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_image_format=images if isinstance(images, str) else 'JPEG' if images else 'NONE', export_image_quality=quality, export_animations=False,
                               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=level,
-                              export_draco_position_quantization=14, export_draco_normal_quantization=12, export_draco_color_quantization=9, export_draco_texcoord_quantization=11)
+                              export_draco_position_quantization=quant[0], export_draco_normal_quantization=quant[1], export_draco_color_quantization=quant[2], export_draco_texcoord_quantization=quant[3])
     b = open(path, 'rb').read()
     n = struct.unpack('<I', b[12:16])[0]
     js = json.loads(b[20:20 + n])
