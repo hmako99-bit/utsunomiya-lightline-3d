@@ -3,6 +3,9 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const REAL = window.LRT_ROUTE;
+  // 国土交通省 Project PLATEAU（宇都宮市 2023年度）の実測の建物。scripts/import_plateau.py が作る。?noplateau で以前の街並み
+  const PLT = /[?&]noplateau\b/.test(location.search) ? null : window.LRT_PLATEAU || null;
+  if (PLT) { REAL.B.forEach((a, i) => { a.H = PLT.hB[i] / 10; }); REAL.E.B.forEach((a, i) => { a.H = PLT.hE[i] / 10; }); }
   // =========================================================================
   // 1. 路線データ：直線＋円弧で組んだ線形（1 unit = 1 m、東=+X、南=+Z）
   //    宇都宮駅東口は南向きに発車 → 半径25mで左へ90度 → 鬼怒通りを東へ
@@ -137,70 +140,10 @@
   const lineCap = s => Math.min(lineAt(s - TRAM_HALF), lineAt(s + TRAM_HALF));
 
   // =========================================================================
-  // 2. WEB AUDIO ENGINE (MOTOR HUM, GERMAN TRAM BELL/HORN, DOOR CHIME)
+  // 2. 音（Tone.js）。中身は audio.js。ここは入口だけ
   // =========================================================================
-  let audioCtx = null, motorOsc = null, motorGain = null, soundEnabled = true;
-  function ensureAudio() {
-    if (!soundEnabled) return;
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      audioCtx = new AC();
-      motorOsc = audioCtx.createOscillator();
-      motorGain = audioCtx.createGain();
-      motorOsc.type = 'sawtooth';
-      const lp = audioCtx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 340;
-      motorOsc.frequency.value = 70;
-      motorGain.gain.value = 0;
-      motorOsc.connect(lp); lp.connect(motorGain); motorGain.connect(audioCtx.destination);
-      motorOsc.start();
-    }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-  }
-  function playTramBell() {
-    if (!soundEnabled) return;
-    ensureAudio(); if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    // Authentic German Strassenbahn double ding-ding!
-    [0, 0.22].forEach(d => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(1180, now + d);
-      g.gain.setValueAtTime(0.001, now + d);
-      g.gain.linearRampToValueAtTime(0.12, now + d + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.36);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(now + d); o.stop(now + d + 0.38);
-    });
-  }
-  function playChime(open) {
-    if (!soundEnabled) return;
-    ensureAudio(); if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    (open ? [784, 659.25] : [659.25, 784]).forEach((f, i) => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(f, now + i * 0.14);
-      g.gain.setValueAtTime(0.001, now + i * 0.14);
-      g.gain.linearRampToValueAtTime(0.09, now + i * 0.14 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.34);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(now + i * 0.14); o.stop(now + i * 0.14 + 0.36);
-    });
-  }
-  function playFanfare(good) {
-    if (!soundEnabled) return;
-    ensureAudio(); if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    (good ? [523, 659, 784, 1046] : [210, 185]).forEach((f, i) => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = good ? 'triangle' : 'sawtooth'; o.frequency.setValueAtTime(f, now + i * 0.1);
-      g.gain.setValueAtTime(0.001, now + i * 0.1);
-      g.gain.linearRampToValueAtTime(0.08, now + i * 0.1 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.32);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(now + i * 0.1); o.stop(now + i * 0.1 + 0.36);
-    });
-  }
+  const AU = window.LRT_AUDIO; let soundEnabled = true;
+  const ensureAudio = () => { if (soundEnabled) AU.unlock(); }, playFanfare = good => AU.jingle(good);
 
   // =========================================================================
   // 3. THREE.JS RENDERER, SCENE, CAMERA & SMOOTH ORBIT CONTROLS
@@ -636,6 +579,11 @@ vec3 roomAt(vec2 uv){ vec3 V = cameraPosition - vWP, N = normalize(vWN), Tn = no
         this.quad(mat, M, [pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1)], top && s ? (o.top || '#a5a49f') : hex, uv);
       });
     }
+    mesh(m, g) {
+      const b = this.buf(m), k = b.k, A = g.attributes, put = (o, a) => { for (let i = 0; i < a.length; i++) o.push(a[i]); }; put(b.p, A.position.array); put(b.n, A.normal.array); put(b.u, A.uv.array);
+      if (A.color) put(b.c, A.color.array); else for (let i = 0; i < A.position.count * 3; i++) b.c.push(1);
+      b.k += A.position.count; for (let i = 0; i < g.index.count; i++) b.i.push(k + g.index.getX(i));
+    }
     geo(m, M, geometry, hex = '#ffffff') {
       const b = this.buf(m), c = C(hex), k = b.k, P = geometry.attributes.position, N = geometry.attributes.normal, U = geometry.attributes.uv;
       for (let i = 0; i < P.count; i++) {
@@ -694,7 +642,7 @@ vec3 roomAt(vec2 uv){ vec3 V = cameraPosition - vWP, N = normalize(vWN), Tn = no
   const glassMat = new T.MeshStandardMaterial({ color: col('#1a262e'), metalness: 0.3, roughness: 0.05, transparent: true, opacity: 0.46, envMapIntensity: 2.2, depthWrite: false });
   glassMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gf = pow(1.0 - clamp(dot(normalize(vViewPosition), normalize(vNormal)), 0.0, 1.0), 2.4); gl_FragColor = vec4( outgoingLight * (1.0 + 0.6 * gf), mix(diffuseColor.a, 0.94, gf) );'); }; glassMat.customProgramCacheKey = () => 'tglass2';
   const headLedMat = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff5e0, emissiveIntensity: 4.5 });
-  const tailLedMat = new T.MeshStandardMaterial({ color: col('#aa0606'), emissive: 0xff1a10, emissiveIntensity: 2.4 });
+  const tailLedMat = new T.MeshStandardMaterial({ color: col('#aa0606'), emissive: 0xff0c06, emissiveIntensity: 4.6 });
   const cabinLightMat = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0d4, emissiveIntensity: 1.3 });
   const mkPaint = hex => new T.MeshPhysicalMaterial({ color: col(hex), vertexColors: true, metalness: 0, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.06, envMapIntensity: 0.4 });
   const germanPaintMat = mkPaint('#f8b800'), oppPaintMat = mkPaint('#f8b800');
@@ -1396,7 +1344,7 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       return;
     }
     if (kind === 'plain') for (const x of [-0.3, 0, 0.3]) { b.box('gloss', M, x * w, 5.6, z1 + side * 0.02, w * 0.2, 1.3, 0.1, '#33424d', { all: 1 }); b.box('plain', M, x * w, 4.86, z1 + side * 0.08, w * 0.22, 0.12, 0.18, '#f0eee8', { all: 1 }); }
-    if (h > 26 && w > 13 && r() < 0.35) { b.box(kind, M, -w * 0.08, h + 3.3, -side * d * 0.1, w * 0.7, 6.5, d * 0.66, c, { uvs: 1 / 13, top: '#9b9a95' }); for (let i = 0; i < 4; i++) b.box('plain', M, -w / 2 + 1.4 + i * w * 0.24, h + 0.85, z1 - side * 1.1, w * 0.15, 0.7, 0.8, '#4d6b35', { all: 1 }); }
+    if (h > 26 && w > 13 && r() < 0.35 && !PLT) { b.box(kind, M, -w * 0.08, h + 3.3, -side * d * 0.1, w * 0.7, 6.5, d * 0.66, c, { uvs: 1 / 13, top: '#9b9a95' }); for (let i = 0; i < 4; i++) b.box('plain', M, -w / 2 + 1.4 + i * w * 0.24, h + 0.85, z1 - side * 1.1, w * 0.15, 0.7, 0.8, '#4d6b35', { all: 1 }); }
     if (h > 11 && h < 34 && r() < 0.3) { const e = w / 2 + 0.9; for (let f = 0; f < Math.floor((h - 1) / 3.25); f++) { b.box('metal', M, e, f * 3.25 + 3.25, 0, 1.7, 0.14, 4.6, '#a9aeb1', { all: 1 }); b.box('metal', new T.Matrix4().makeRotationX(f % 2 ? 0.66 : -0.66).setPosition(e, f * 3.25 + 1.65, 0).premultiply(M), 0, 0, 0, 1.2, 0.12, 4.9, '#8c9296', { all: 1 }); b.box('metal', M, e + 0.82, f * 3.25 + 3.8, 0, 0.05, 1.1, 4.6, '#c3c8ca', { all: 1 }); } } // 外階段
     if (h > 18 && r() < 0.4) { b.cyl('metal', M, w * 0.3, h + 4.5, 0, 0.05, 0.08, 7, '#c9cccd', 6); for (const y of [5, 6, 7]) b.box('metal', M, w * 0.3, h + y, 0, 1.6 - (y - 5) * 0.4, 0.05, 0.05, '#c9cccd', { all: 1 }); }
     if (kind === 'apart') for (let f = 1; f * 3.25 + base < h - 1; f++) b.box('plain', M, 0, base + f * 3.25 + 0.4, z1 + side * 0.55, w - 0.3, 0.95, 1.1, c, { all: 1 });
@@ -1616,7 +1564,7 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     // 通りの南側と背景
     const row = [['hotel', 40, 24], ['office', 32, 20], ['apart', 44, 24], ['hotel', 37, 20], ['glass', 28, 26]]; let x = -52;
     for (const [k, h, w] of row) { building(b, new T.Matrix4().makeTranslation(x + w / 2, 0, 130), w - 1.5, h, 20, k, r, -1, true); x += w; }
-    for (const [k, h, X, Z, w] of [['apart', 46, 88, 20, 30], ['hotel', 38, 86, -46, 26], ['office', 30, 34, -62, 34], ['apart', 42, -6, -120, 40], ['hotel', 34, 60, -120, 30], ['office', 26, -50, -122, 34], ['apart', 38, -20, 176, 36], ['office', 28, 30, 180, 30]]) building(b, new T.Matrix4().makeTranslation(X, 0, Z), w, h, 24, k, r, 1, false);
+    for (const [k, h, X, Z, w] of [['apart', 46, 88, 20, 30], ['hotel', 38, 86, -46, 26], ['office', 30, 34, -62, 34], ...PLT ? [] : [['apart', 42, -6, -120, 40], ['hotel', 34, 60, -120, 30], ['office', 26, -50, -122, 34], ['apart', 38, -20, 176, 36], ['office', 28, 30, 180, 30]]]) building(b, new T.Matrix4().makeTranslation(X, 0, Z), w, h, 24, k, r, 1, false);
     for (let i = 0; i < 4; i++) carStatic(b, new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-60 + i * 5.4, 0.01, 74), ['#16181c', '#e8e6df', '#f3c400', '#24364f'][i]);
   }
   let carNo = 0;
@@ -1646,6 +1594,7 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }
   function stationQuarter(b, r) { // 駅の西側と南北
     b.flat('lot', ID, -110, -0.07, 0, 380, 900, '#c9c6be');
+    if (PLT) return;
     for (let z = -400; z <= 400; z += 40) b.flat('asphalt', ID, -205, -0.03, z, 150, 5, '#e4e4e2'); for (const x of [-140, -210, -280]) b.flat('asphalt', ID, x, -0.035, 0, 5, 860, '#e4e4e2');
     for (let z = -388; z < 390; z += 40) for (const d of [0, 17]) for (const x of [-153, -170, -190, -223, -240, -260]) if (Math.abs(z + d) < 130 && r() < 0.6) building(b, new T.Matrix4().makeTranslation(x, 0, z + d), 14, 12 + r() * 26, 12, ['office', 'hotel', 'apart'][r() * 3 | 0], r, 1, false); else homes(b, new T.Matrix4().makeTranslation(x, 0, z + d), r, true);
     for (const [z0, z1] of [[-390, -150], [215, 400]]) for (let z = z0; z < z1; z += 18) for (let x = -95; x < 74; x += 17) if (r() < 0.9) homes(b, new T.Matrix4().makeTranslation(x, 0, z), r, Math.abs(z) > 280);
@@ -1676,7 +1625,7 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const typ = s => inOver(s + 5) ? 2 : isStreet(s) ? 1 : 0, segs = [];
     for (let p = Math.max(s0, 119); p < s1;) { const k = typ(p); let q = p; while (q < s1 && typ(q) === k) q = Math.min(s1, (Math.floor(q / 10) + 1) * 10); segs.push([p, q, k]); p = q; }
     for (const [A, Z, k] of segs) if (k) street(A, Z, k === 2); else rural(b, grp, r, A, Z);
-    if (isReal(ci) && ci < 25) realTown(b, grp, r, ci); if (ci >= 23) town(b, grp, r, ci);
+    if (PLT && !isReal(ci)) plateauTown(b, grp, ci); if (isReal(ci) && ci < 25) realTown(b, grp, r, ci); if (ci >= 23) town(b, grp, r, ci);
     landmarks(b, grp, r, inC); if (LM3) sites(b, grp, ci);
     b.build(grp); if (b.hb) for (const [q, L] of [[b.hb, 'hHi'], [b.lb, 'hLo']]) { const n = grp.children.length; q.build(grp); grp.userData.lod[L] = grp.children.slice(n); }
     grp.userData.lod.hHi.forEach(m => { m.visible = false; }); worldGroup.add(grp); return grp;
@@ -1709,7 +1658,7 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         else if (!nearStation(s, 20)) { const Q = frame(s, k * 4.5); for (let i = -2; i < 3; i++) b.quad('paint', Q, [[i * 2 - 0.7, 0.02, 0.8], [i * 2 - 0.2, 0.02, 0.8], [i * 2 + 0.7, 0.02, -0.8], [i * 2 + 0.2, 0.02, -0.8]], WHITE, undefined, true); }
       }
       crossings.forEach(c => { if (inS(c)) crossing(b, c, r); });
-      if (pavedW) backstreets(b, A, Z, r, hide);
+      if (pavedW && !PLT) backstreets(b, A, Z, r, hide);
       for (let s = Math.ceil(A / 28) * 28; s < Z; s += 28) for (const k of [-1, 1]) if (!nearCross(s, 12) && !atJn(s, k, 2.5) && !(ov && Math.abs(s - OVER.c) < 17)) {
         if ((s / 28) % 2 === 0) streetLamp(b, s, k); else if (STREET3) b.inst('TreePit', frame(s, k * 13.2, 0.15)); if ((s / 28) % 2 !== 0) tree(b, frame(s, k * 13.2, 0.15), 0, 0, (zn === 'downtown' ? 7.5 : 6.5) + r() * 2, r, 0, 0, 1);
         if (!ov && r() < (zn === 'downtown' ? 0.8 : zn === 'city' ? 0.55 : 0.3) && s + 14 < Z && !nearCross(s + 9, 15) && !atJn(s + 9, k, 4)) streetItem(b, frame(s + 9, k * 15.25, 0.16, false, k > 0 ? Math.PI : 0), r);
@@ -1721,7 +1670,7 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const own = grp.userData.own.length, sub = new T.Group(); sub.userData.own = grp.userData.own; bigSign(sub, s < OVER.c ? '鬼怒通り  ↑国道4号' : s < 3150 ? '鬼怒通り  ↑平出・芳賀' : s < 12030 ? 'ゆいの杜  ↑芳賀' : '芳賀工業団地  ↑高根沢', 5.4, 1.9, 0, 0, 0, 0, '#0a3f9c', '#fff'); h.add(sub);
       } });
       // 沿道の建物（実データの区間は realTown で作る）
-      if (!isReal(ci)) for (const k of [-1, 1]) {
+      if (!isReal(ci) && !PLT) for (const k of [-1, 1]) {
         let s = Math.max(A, A < 200 ? (k < 0 ? 176 : 150) : A) + r() * 2;
         while (s < Z - 6) {
           const kinds = zn === 'city' && k > 0 && s > 1950 && s < 2650 ? ['house', 'house', 'apart', 'house'] : { downtown: ['hotel', 'office', 'apart', 'glass', 'apart', 'hotel'], city: ['apart', 'house', 'office', 'apart', 'house', 'office'], industry: ['factory', 'factory', 'office'], suburb: ['house', 'house', 'office', 'house'] }[zn] || ['house'];
@@ -1792,7 +1741,7 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         b.flat('paint', M, k * 5.9, 0.035, -k * 18.4, 10.4, 0.45, WHITE);
         for (let x = -10.8; x <= 10.8; x += 1.2) b.flat('paint', M, x, 0.035, k * 14.6, 0.6, 3.2, WHITE);
         for (let z = 8.2; z < 12; z += 1.1) for (const e of [-1, 1]) b.flat('paint', M, e * 13.4, 0.035, k * z, 2.8, 0.55, WHITE);
-        for (let i = 0; i < 8; i++) for (const e of [-1, 1]) if (i > 1) { // 国道沿いの店舗・ビル
+        for (let i = 0; i < 8; i++) for (const e of [-1, 1]) if (i > 1 && !PLT) { // 国道沿いの店舗・ビル
           const kind = ['office', 'house', 'apart', 'office', 'house'][r() * 5 | 0], h = kind === 'house' ? 6 : 10 + (r() * 5 | 0) * 3.25;
           building(b, M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(e * 26, 0, k * (28 + i * 27))), 18 + r() * 5, h, 14, kind, r, e < 0 ? 1 : -1, r() < 0.7);
         }
@@ -2054,20 +2003,23 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     });
   }
 
+  // 測量の高さは屋根をならした値なので、軒までの高さへ直す
+  const wallH = (H, d) => H ? clamp(H * 0.8, 2.8, 8) : d;
   function realBuilding(b, grp, a, r) {
     const s = a[0], fl = a[1], P = orient(unpack(a, 2)), A = -areaOf(P); let bi = 0, bl = 0;
     outer(P, (p, q, L, u) => { if (L > bl) { bl = L; bi = u; } });
     const u = bi, pj = P.map(p => [p[0] * u[0] + p[1] * u[1], -p[0] * u[1] + p[1] * u[0]]), x0 = Math.min(...pj.map(p => p[0])), x1 = Math.max(...pj.map(p => p[0])), z0 = Math.min(...pj.map(p => p[1])), z1 = Math.max(...pj.map(p => p[1])), w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, X = cx * u[0] - cz * u[1], Z = cx * u[1] + cz * u[0], full = A / (w * d) > 0.86;
     const M = new T.Matrix4().makeRotationY(-Math.atan2(u[1], u[0])).setPosition(X, 0, Z).premultiply(RM), depotB = X > -60 && X < 12 && Z > 60;
     const q = sampleRoute(clamp(s, 0, ROUTE_LEN)), tx = q.x - RO[0] - X, tz = q.z - RO[1] - Z, side = -tx * u[1] + tz * u[0] > 0 ? 1 : -1, near = Math.hypot(tx, tz) < 52 && s < 3160;
-    if (A < 45) { extrude(b, 'plain', P, 0, 2.7 + r() * 0.5, ['#d9d6cd', '#b9b0a0', '#a9b3b6'][r() * 3 | 0], '#7f7d78'); return; }
-    if (A < 260) {
-      if (near && r() < 0.65) front(b, M, w, 6.9 + (r() * 2 | 0) * 3.25, d, 'office', r, side, true);
-      else if (full) building(b, w >= d ? M : M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)), Math.max(w, d) - 0.6, 5.5 + r() * 0.5, Math.min(w, d) - 0.6, 'house', r, 1, false);
-      else { const rc = ['#5b5f66', '#6d5146', '#474b52', '#7c6a58'][r() * 4 | 0], hh = 5.5; extrude(b, 'house', P, 0, hh, ['#ffffff', '#efe2c8', '#dcd3c4', '#e4cdb8'][r() * 4 | 0], null); outer(P, (p, e, L, v) => { b.quad('plain', RM, [onWall(p, v, -0.5, 0.5, hh - 0.1), onWall(p, v, L + 0.5, 0.5, hh - 0.1), onWall(p, v, L, -1.6, hh + 1.1), onWall(p, v, 0, -1.6, hh + 1.1)], rc); }); cap(b, 'plain', P, hh + 0.75, rc); }
+    if (A < 45) { extrude(b, 'plain', P, 0, clamp(2.7 + r() * 0.5, a.H ? Math.min(a.H, 9) : 0, a.H || 9), ['#d9d6cd', '#b9b0a0', '#a9b3b6'][r() * 3 | 0], '#7f7d78'); return; }
+    const mH = a.H || 0;
+    if (A < 260 && mH < 10.5) {
+      if (near && r() < 0.65) { const q = 6.9 + (r() * 2 | 0) * 3.25; front(b, M, w, mH ? Math.max(4.5, mH) : q, d, 'office', r, side, true); }
+      else if (full) building(b, w >= d ? M : M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)), Math.max(w, d) - 0.6, wallH(mH, 5.5 + r() * 0.5), Math.min(w, d) - 0.6, 'house', r, 1, false);
+      else { const rc = ['#5b5f66', '#6d5146', '#474b52', '#7c6a58'][r() * 4 | 0], hh = wallH(mH, 5.5); extrude(b, 'house', P, 0, hh, ['#ffffff', '#efe2c8', '#dcd3c4', '#e4cdb8'][r() * 4 | 0], null); outer(P, (p, e, L, v) => { b.quad('plain', RM, [onWall(p, v, -0.5, 0.5, hh - 0.1), onWall(p, v, L + 0.5, 0.5, hh - 0.1), onWall(p, v, L, -1.6, hh + 1.1), onWall(p, v, 0, -1.6, hh + 1.1)], rc); }); cap(b, 'plain', P, hh + 0.75, rc); }
       return;
     }
-    const mall = s > 2800 && s < 2860 && A > 6000, ks = s > 2940 && s < 3010 && A > 7000, h = fl ? fl * 3.4 : mall ? 17 : A > 900 ? 8 + r() * 2 : near ? 7 : 6.5 + (r() * 3 | 0) * 3.25;
+    const mall = s > 2800 && s < 2860 && A > 6000, ks = s > 2940 && s < 3010 && A > 7000, h0 = fl ? fl * 3.4 : mall ? 17 : A > 900 ? 8 + r() * 2 : near ? 7 : 6.5 + (r() * 3 | 0) * 3.25, h = mH ? Math.max(3, mH) : h0;
     const kind = depotB ? (A > 1500 ? 'factory' : 'office') : A > 700 ? 'factory' : r() < 0.5 ? 'office' : 'apart', c = mall ? '#f0dcc0' : ks ? '#f4f2ea' : ['#ffffff', '#dfe8ec', '#ece6d4', '#e6dccb'][r() * 4 | 0];
     extrude(b, kind, P, 0, h, c, '#a19f98', kind === 'factory' ? 1 / 16 : 1 / 13);
     const bandC = depotB ? '#f2bf00' : mall ? '#b0533a' : ks ? '#d8232a' : ['#5b7484', '#8a5a48', '#4f6a58', '#77736a'][r() * 4 | 0];
@@ -2078,8 +2030,11 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }
 
   const projLat = (x, z, ci) => { let m = 1e9; for (let s = ci * CH - 60; s < ci * CH + 260; s += 6) { const p = sampleRoute(s); m = Math.min(m, Math.hypot(x + RO[0] - p.x, z + RO[1] - p.z)); } return m; };
+  // 地図データに無く PLATEAU にだけある建物
+  const PX = {}; if (PLT) PLT.X.forEach(x => { const a = [x[0], 0, ...x.slice(3)]; a.H = x[1] / 10; (PX[x[0] / CH | 0] || (PX[x[0] / CH | 0] = [])).push(a); });
   function realTown(b, grp, r, ci) {
     REAL.B.forEach(a => { if (Math.floor(a[0] / CH) === ci && a[0] < E0) { const h = siteOf(a, 2); realBuilding(h ? VOID : b, h ? VOIDG : grp, a, r); } });
+    { const q = rng(ci + 7401); (PX[ci] || []).forEach(a => { if (a[0] < E0 && !siteOf(a, 2)) realBuilding(b, grp, a, q); }); }
     REAL.R.forEach((a, i) => { if (Math.floor(REAL.RS[i] / CH) !== ci) return; const w = a[0], P = unpack(a, 1), y = -0.03 + w * 0.003 + (i % 5) * 0.002; strip(b, 'asphalt', P, 0, w, y, w < 4 ? '#e9dfc8' : '#f0f0ee');
       if (w > 7) { const F = fine(P, 5); for (const k of [-1, 1]) strip(b, 'paint', F, k * (w / 2 - 0.35), 0.13, y + 0.02, WHITE); if (w === 7.6) { for (let j = 0; j + 1 < F.length; j += 2) strip(b, 'paint', [F[j], F[j + 1]], 0, 0.13, y + 0.02, WHITE); for (const k of [-1, 1]) strip(b, 'pave', F, k * (w / 2 + 0.25), 0.4, y + 0.06, CURB); } else strip(b, 'paint', F, 0, 0.14, y + 0.02, w === 8 ? YEL : WHITE); } });
     REAL.L.forEach(([x, z, c]) => { if (c === ci && ci < 24) b.quad(ci < 17 ? 'lot' : 'grass', RM, [[x * 20, -0.1, z * 20 + 20], [x * 20 + 20, -0.1, z * 20 + 20], [x * 20 + 20, -0.1, z * 20], [x * 20, -0.1, z * 20]], ci < 17 ? '#c9c6be' : '#f2ecc6', [[x * 2, z * 2 + 2], [x * 2 + 2, z * 2 + 2], [x * 2 + 2, z * 2], [x * 2, z * 2]], true); });
@@ -2264,14 +2219,14 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const pj = P.map(p => [p[0] * u[0] + p[1] * u[1], -p[0] * u[1] + p[1] * u[0]]), X0 = Math.min(...pj.map(p => p[0])), X1 = Math.max(...pj.map(p => p[0])), Z0 = Math.min(...pj.map(p => p[1])), Z1 = Math.max(...pj.map(p => p[1])), w = X1 - X0, d = Z1 - Z0, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2, X = cx * u[0] - cz * u[1], Z = cx * u[1] + cz * u[0], fill = A / (w * d);
     const M = new T.Matrix4().makeRotationY(-Math.atan2(u[1], u[0])).setPosition(X, 0, Z).premultiply(RM), [ps, lat] = projS(X, Z, s), al = Math.abs(lat), lift = sl ? Math.max(...V.map(v => terrainY(v[0]))) : 0, y0 = sl ? -2.5 : 0;
     if (sl) b.lift = () => lift;
-    const q = sampleRoute(ps), tx = q.x - RO[0] - X, tz = q.z - RO[1] - Z, side = -tx * u[1] + tz * u[0] > 0 ? 1 : -1, ind = isPlant(s), name = E.N[i] && !SKIPN.test(E.N[i]) ? E.N[i] : null, far = al > 170;
-    if (A < 45) extrude(b, 'corr', P, y0, 2.6 + r() * 0.8, pick(r, ['#d9d6cd', '#b9b0a0', '#a9b3b6', '#c7cfc9']), '#7f7d78');
-    else if (!ind && !name && A < 260) {
-      if (fill > 0.84) { yard = Math.min(9, Math.min(...V.map(v => Math.abs(v[1]))) - 15.8); house(b, w >= d ? M : M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)), Math.max(w, d) - 0.6, 5.4 + r() * 0.5, Math.min(w, d) - 0.6, r, w >= d ? side : 1, far); yard = 9; }
-      else { const rc = pick(r, ROOFC), hh = 5.5; extrude(b, 'house', P, 0, hh, pick(r, ['#ffffff', '#efe2c8', '#dcd3c4', '#e4cdb8', '#c7d2d3']), null, 1 / 11); outer(P, (p, e, L, v) => b.quad('plain', RM, [onWall(p, v, -0.5, 0.5, hh - 0.1), onWall(p, v, L + 0.5, 0.5, hh - 0.1), onWall(p, v, L, -1.6, hh + 1.1), onWall(p, v, 0, -1.6, hh + 1.1)], rc)); cap(b, 'plain', P, hh + 0.75, rc); }
-    } else if (!ind && (name || (s > 10585 && A > 260 && A < 7000 && al < 190 && r() < 0.6)) && !(fl > 3)) shop(b, grp, P, M, w, d, A, fl > 1 ? fl * 3.6 : 5 + Math.min(4, A / 900), r, side, name, y0, lift);
+    const q = sampleRoute(ps), tx = q.x - RO[0] - X, tz = q.z - RO[1] - Z, side = -tx * u[1] + tz * u[0] > 0 ? 1 : -1, mH = a.H || 0, ind = isPlant(s), name = E.N[i] && !SKIPN.test(E.N[i]) ? E.N[i] : null, far = al > 170;
+    if (A < 45) extrude(b, 'corr', P, y0, clamp(2.6 + r() * 0.8, mH ? Math.min(mH, 9) : 0, mH || 9), pick(r, ['#d9d6cd', '#b9b0a0', '#a9b3b6', '#c7cfc9']), '#7f7d78');
+    else if (!ind && !name && A < 260 && mH < 10.5) {
+      if (fill > 0.84) { yard = Math.min(9, Math.min(...V.map(v => Math.abs(v[1]))) - 15.8); house(b, w >= d ? M : M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)), Math.max(w, d) - 0.6, wallH(mH, 5.4 + r() * 0.5), Math.min(w, d) - 0.6, r, w >= d ? side : 1, far); yard = 9; }
+      else { const rc = pick(r, ROOFC), hh = wallH(mH, 5.5); extrude(b, 'house', P, 0, hh, pick(r, ['#ffffff', '#efe2c8', '#dcd3c4', '#e4cdb8', '#c7d2d3']), null, 1 / 11); outer(P, (p, e, L, v) => b.quad('plain', RM, [onWall(p, v, -0.5, 0.5, hh - 0.1), onWall(p, v, L + 0.5, 0.5, hh - 0.1), onWall(p, v, L, -1.6, hh + 1.1), onWall(p, v, 0, -1.6, hh + 1.1)], rc)); cap(b, 'plain', P, hh + 0.75, rc); }
+    } else if (!ind && (name || (s > 10585 && A > 260 && A < 7000 && al < 190 && r() < 0.6)) && !(fl > 3) && mH < 13) shop(b, grp, P, M, w, d, A, mH || (fl > 1 ? fl * 3.6 : 5 + Math.min(4, A / 900)), r, side, name, y0, lift);
     else {
-      const big = ind && A > 520, h = fl ? fl * 3.7 : big ? 7 + r() * 5 + Math.min(4, A / 5000) : ind ? 4 + (r() * 3 | 0) * 3.25 : 6.5 + (r() * 3 | 0) * 3.25;
+      const big = ind && A > 520, h0 = fl ? fl * 3.7 : big ? 7 + r() * 5 + Math.min(4, A / 5000) : ind ? 4 + (r() * 3 | 0) * 3.25 : 6.5 + (r() * 3 | 0) * 3.25, h = mH ? Math.max(3, mH) : h0;
       if (big && !(fl > 3)) plant(b, grp, P, M, w, d, A, h, r, side, y0, al);
       else { const k = pick(r, ind ? ['office', 'ribbon', 'panel'] : ['apart', 'brick', 'office', 'ribbon', 'apart']); extrude(b, k, P, y0, h, pick(r, ['#ffffff', '#efe6d6', '#e3e6e8', '#d9c4ac']), '#a19f98'); outer(P, (p, e, L, v) => { panel(b, 'plain', p, v, L / 2, L + 0.1, h - 0.4, 0.95, 0.08, '#d5d3cb'); }); if (inPoly(P, X, Z)) { b.box('plain', M, 0, h + 1.2, 0, 3.6, 2.4, 3, '#cfccc4'); if (A > 200) b.cyl('plain', M, 3.4, h + 0.9, 0, 0.9, 0.9, 1.8, '#dfe3e4', 12); } }
       if (name) { let best = null; outer(P, (p, e, L, v) => { const n = [-v[1], v[0]], k = L * Math.max(0.02, (n[0] * tx + n[1] * tz) / (Math.hypot(tx, tz) || 1)); if (!best || k > best.k) best = { k, p, v, L }; }); const W = Math.min(best.L * 0.6, 2 + name.length * 1.7), hh = Math.min(2.4, W / name.length * 1.3), g = new T.Group(); g.userData.own = grp.userData.own; g.position.y = lift; grp.add(g); wallSign(g, name, W, hh, best.p, best.v, best.L / 2, h - hh * 0.5 - 1.2, '#f4f5f4', '#1d3c6e'); }
@@ -2328,10 +2283,51 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     }
     b.lift = null;
   }
+  // 駅東口〜陽東：PLATEAU の建物を線路からの距離・向き・高さどおりに置く。
+  // 通りに面した四角いビルは Blender の建物キットを実寸に合わせ、段のある建物は plateau.glb の形、残りは外形＋高さで立てる
+  const PW = [], PR = [], PS = []; if (PLT) { const put = (A, i, v) => { (A[i] || (A[i] = [])).push(v); }; PLT.W.forEach(a => put(PW, a[0] / CH | 0, a)); PLT.R.forEach((a, i) => put(PR, a[1] / CH | 0, [a, i])); PLT.P.forEach(a => put(PS, a[0] / CH | 0, a)); }
+  const PKIND = { house: 'house', apart: 'apart', office: 'office', store: 'panel', hotel: 'hotel', factory: 'factory', public: 'ribbon', shed: 'plain', mixed: 'brick' };
+  function plateauTown(b, grp, ci) {
+    const r = rng(ci + 5201);
+    (PR[ci] || []).forEach(([a, i]) => { const w = a[0] / 10, P = unpack(a, 2).map(p => [p[0] - RO[0], p[1] - RO[1]]), y = -0.03 + w * 0.001 + (i % 5) * 0.002; strip(b, 'asphalt', P, 0, w, y, w < 4 ? '#e9e4d8' : '#e8e8e6'); if (w > 5) { const Q = fine(P, 6); for (const k of [-1, 1]) strip(b, 'paint', Q, k * (w / 2 - 0.35), 0.12, y + 0.018, WHITE); if (w >= 8) for (let j = 0; j + 1 < Q.length; j += 2) strip(b, 'paint', [Q[j], Q[j + 1]], 0, 0.13, y + 0.018, WHITE); } });
+    for (const n in GLB.plateau) if (n.startsWith('C' + ci + '_')) GLB.plateau[n].prims.forEach(p => b.mesh(p.m.slice(4), p.g));
+    (PW[ci] || []).forEach(a => {
+      const p = sampleRoute(a[0]), c = Math.cos(p.heading), s = Math.sin(p.heading), L = unpack(a, 4), use = PLT.K[a[2]], h = a[1] / 10, solid = a[3] && GLB.plateau;
+      const P = orient(L.map(([u, v]) => [p.x + c * u + s * v - RO[0], p.z - s * u + c * v - RO[1]])), A = -areaOf(P); if (P.length < 3) return;
+      // 通りに向いた辺を正面にする。駅西側など線路から離れた建物はいちばん長い辺
+      const al = L.map(q => Math.abs(q[1])), edge = Math.min(...al), near = edge < 24 && a[0] > 110; let u = null, best = 0; outer(P, (q, e, l, v) => { const f = near ? Math.abs(v[0] * c - v[1] * s) : 1, k = l * f * f; if (k > best) { best = k; u = v; } }); if (!u) return;
+      const J = P.map(q => [q[0] * u[0] + q[1] * u[1], -q[0] * u[1] + q[1] * u[0]]), x0 = Math.min(...J.map(q => q[0])), x1 = Math.max(...J.map(q => q[0])), z0 = Math.min(...J.map(q => q[1])), z1 = Math.max(...J.map(q => q[1])), w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, X = cx * u[0] - cz * u[1], Z = cx * u[1] + cz * u[0], fill = A / (w * d);
+      const M = new T.Matrix4().makeRotationY(-Math.atan2(u[1], u[0])).setPosition(X, 0, Z).premultiply(RM), tx = p.x - RO[0] - X, tz = p.z - RO[1] - Z, side = -tx * u[1] + tz * u[0] > 0 ? 1 : -1, zf = side * d / 2, far = edge > 95, trade = use === 'store' || use === 'mixed' || use === 'hotel';
+      const at = (x, z) => M.clone().multiply(new T.Matrix4().makeTranslation(x, 0, z)), face = () => { // 1階の店先と庇
+        const W = Math.min(w * 0.8, 24), k = r() * 16 | 0; if (W < 4) return; b.box('plain', M, 0, 1.6, zf, W + 0.4, 3.2, 0.24, '#7b756b', { all: 1 }); storefront(b, M, W, 0.1, 2.95, zf + side * 0.14, side, r, trade ? SIGNCAT[k] : 7, 0); b.box('plain', M, 0, 3.3, zf + side * 0.45, W + 0.8, 0.2, 1.1, '#d9d6cd', { all: 1 }); if (trade) b.box('sign', M, 0, 3.85, zf + side * 0.18, Math.min(3, W * 0.5), 0.95, 0.14, '#fff', { cell: cellH(k), all: 1 }); };
+      if (solid) { if (near && h > 5 && use !== 'house' && fill > 0.6) face(); b.flat('under', M, 0, 0.03, 0, w + 2.4, d + 2.4, '#fff', 0, [[0, 0], [1, 0], [1, 1], [0, 1]]); return; }
+      if (use === 'shed' || A < 42) { extrude(b, r() < 0.5 ? 'corr' : 'plain', P, 0, Math.min(h, 6), pick(r, ['#d9d6cd', '#b9b0a0', '#a9b3b6', '#c7cfc9']), '#7f7d78'); return; }
+      if (use === 'house' || (use === 'mixed' && !near && h < 10)) {
+        if (fill > 0.8) { const t = w >= d || near; yard = near ? clamp(edge - 15.8, 0.4, 9) : 2.4; house(b, t ? M : M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)), (t ? w : d) - 0.5, wallH(h, 5.5), (t ? d : w) - 0.5, r, t ? side : 1, far); yard = 9; }
+        else { const hh = wallH(h, 5.5), rc = pick(r, ROOFC); extrude(b, 'house', P, 0, hh, pick(r, ['#ffffff', '#efe2c8', '#dcd3c4', '#e4cdb8', '#c7d2d3']), null, 1 / 11); outer(P, (q, e, l, v) => { if (l > 1) b.quad('plain', RM, [onWall(q, v, -0.5, 0.5, hh - 0.1), onWall(q, v, l + 0.5, 0.5, hh - 0.1), onWall(q, v, l, -1.6, hh + 1.1), onWall(q, v, 0, -1.6, hh + 1.1)], rc); }); cap(b, 'plain', P, hh + 0.75, rc); }
+        return;
+      }
+      if (near && fill > 0.86 && w > 6.5 && use !== 'factory' && h > 5.5) {
+        const kind = h < 8.5 ? 'plain' : use === 'store' ? (r() < 0.5 ? 'glass' : 'office') : use === 'mixed' ? 'apart' : use === 'public' ? 'office' : use, n = Math.max(1, Math.round(w / 19)), D = d > 21 ? 15 : d, sh = trade || r() < 0.55;
+        if (w > 44) { building(b, M, w - 0.3, h, d, kind, r, side, sh); return; }
+        for (let i = 0; i < n; i++) front(b, at((i - (n - 1) / 2) * w / n, zf - side * D / 2), w / n - 0.25, h, D, kind, r, side, sh);
+        if (d > D) b.box(kind === 'glass' ? 'panel' : kind, at(0, -side * D / 2), 0, h / 2, 0, w - 0.4, h, d - D, pick(r, ['#ffffff', '#efe3d2', '#dfe3e4', '#d9c4ac']), { uvs: 1 / 13, top: '#9b9a95' });
+        return;
+      }
+      if (use === 'store' && h < 10 && A > 180) { shop(b, grp, P, M, w, d, A, h, r, side, null, 0, 0); return; }
+      const kind = use === 'factory' ? (A > 500 ? 'factory' : 'corr') : r() < 0.35 && use === 'apart' ? 'brick' : r() < 0.4 && use === 'office' ? 'ribbon' : use === 'store' && h > 9 ? (r() < 0.5 ? 'office' : 'ribbon') : PKIND[use], hex = pick(r, ['#ffffff', '#efe3d2', '#dfe3e4', '#d9c4ac', '#e6dccb']);
+      if (fill > 0.9 && !far && w > 7 && d > 7 && kind !== 'factory' && kind !== 'corr' && h > 8) { const t = w >= d; building(b, t ? M : M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)), t ? w : d, h, t ? d : w, PKIND[use] === 'panel' ? 'office' : kind === 'ribbon' || kind === 'brick' ? kind : PKIND[use], r, t ? side : 1, false); return; }
+      extrude(b, kind, P, 0, h, hex, '#a19f98', kind === 'factory' ? 1 / 16 : 1 / 13); outer(P, (q, e, l, v) => { if (l > 1.5) panel(b, 'plain', q, v, l / 2, l + 0.1, h - 0.4, 0.95, 0.08, '#d5d3cb'); });
+      if (inPoly(P, X, Z)) { if (h > 9 && A > 90) b.box('plain', M, 0, h + 1.2, 0, 3.4, 2.4, 3, '#cfccc4'); if (A > 160) for (let i = -1; i < 2; i++) b.box('metal', M, i * 1.7, h + 0.5, d * 0.22, 1.1, 1, 0.9, '#b7babb'); }
+      if (near && h > 5) face();
+    });
+    // あき地：月極駐車場と庭木
+    (PS[ci] || []).forEach(([s, l, big]) => { const M = frame(s, l / 10, 0, true), q = r(); if (big) { b.flat('asphalt', M, 0, -0.012, 0, 16, 13, '#dcdcda'); for (let i = -2; i < 3; i++) { b.flat('paint', M, i * 2.7 + 1.35, 0.006, 2, 0.1, 5, WHITE); if (r() < 0.5) carStatic(b, M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(i * 2.7, 0, 2)), pick(r, CARC)); } } else if (q < 0.62) { b.flat('grass', M, 0, -0.02, 0, 5, 5, '#d9ecb0', 0.1); if (q < 0.42) tree(b, M, 0, 0, 3.4 + r() * 3.4, r, null, 1); } });
+  }
   const SLOPES = [[HILL[0], HILL[3]], [DALE[0], DALE[3]]];
   function town(b, grp, r, ci) {
     const D = byChunk.get(ci); if (!D) return; const mid = ci * CH + CH / 2, sl = SLOPES.some(([p, q]) => mid > p - 320 && mid < q + 320), lf = sl ? (x, z) => terrainY(projS(x - RO[0], z - RO[1], mid)[0]) : null;
-    b.woods = true; D.cells.forEach(c => landCell(LM3 && siteCell(c.x + 10, c.z + 10) ? VOID : b, c, r, lf)); b.woods = false; D.roads.forEach(R => townRoad(b, R, r, lf)); D.b.forEach(([a, i]) => { const h = siteOf(a, 2); townBuilding(h ? VOID : b, h ? VOIDG : grp, a, i, r, sl); }); VOID.g = {}; VOID.I = null; VOIDG.clear(); VOIDG.userData.own.length = 0;
+    b.woods = true; D.cells.forEach(c => landCell(LM3 && siteCell(c.x + 10, c.z + 10) ? VOID : b, c, r, lf)); b.woods = false; D.roads.forEach(R => townRoad(b, R, r, lf)); D.b.forEach(([a, i]) => { const h = siteOf(a, 2); townBuilding(h ? VOID : b, h ? VOIDG : grp, a, i, r, sl); }); { const q = rng(ci + 7401); (PX[ci] || []).forEach(a => { if (a[0] >= E0 && !siteOf(a, 2)) townBuilding(b, grp, a, -1, q, sl); }); } VOID.g = {}; VOID.I = null; VOIDG.clear(); VOIDG.userData.own.length = 0;
     ARENA.forEach(a => { if (Math.floor(a[4] / CH) === ci) arena(b, grp, a); });
     // 線路を平面で横切る道路
     const hit = []; XE.forEach(([s, w, sk]) => { if (Math.floor(s / CH) !== ci || isStreet(s) || s > TRACK_END || deckY(s) > 0.4 || hit.some(h => Math.abs(h - s) < 5)) return; hit.push(s);
@@ -2414,9 +2410,9 @@ float bN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   scene.add(keyLight, keyLight.target);
   const ENV = {
     day:    { sky: [['0', '#2a6cb8'], ['.25', '#5b9ad6'], ['.42', '#a5cbe8'], ['.5', '#d9e6ec'], ['1', '#a9b39f']], fog: '#c4d8e6', near: 200, far: 1150, sun: [0.52, 0.72, 0.46], key: '#fff1d6', ki: 4.9, hs: '#d3e4f6', hg: '#9c968a', hi: 1.45, expo: 0.93, win: 0, lamp: 0.05, pool: 0, sign: 0.05, st: 0.25, wet: 0, bth: 2.8, bloom: 0.09, sat: 1.05, con: 0.16, tint: [1.0, 1.0, 1.0] },
-    rain:   { sky: [['0', '#1f3560'], ['.2', '#3d5d94'], ['.34', '#7590ba'], ['.43', '#b4b3c6'], ['.475', '#e6c0ac'], ['.5', '#f8dcc0'], ['1', '#454b58']], fog: '#8f99b3', near: 60, far: 760, sun: [-0.84, 0.30, 0.40], key: '#ffdcc2', ki: 1.75, hs: '#a6b6da', hg: '#5b5d68', hi: 1.62, expo: 1.05, win: 0.72, lamp: 5.5, pool: 0.30, sign: 0.9, st: 0.6, wet: 1, bth: 2.3, bloom: 0.22, sat: 1.12, con: 0.13, tint: [1.0, 0.995, 1.015] },
-    sunset: { sky: [['0', '#2c4676'], ['.22', '#6a7eac'], ['.34', '#94a0bd'], ['.42', '#c9aeb0'], ['.46', '#e6bd9e'], ['.485', '#f3cd9c'], ['.5', '#fbe0b4'], ['1', '#5d5650']], fog: '#c2a096', near: 120, far: 900, sun: [-0.86, 0.36, 0.36], key: '#ffb983', ki: 4.0, hs: '#a9b4dc', hg: '#6c625c', hi: 1.15, expo: 0.98, win: 0.55, lamp: 1.6, pool: 0.16, sign: 0.45, st: 0.5, wet: 0, bth: 2.4, bloom: 0.18, sat: 1.04, con: 0.12, tint: [1.0, 1.0, 1.0] },
-    night:  { sky: [['0', '#050914'], ['.32', '#0c1730'], ['.46', '#1d2b48'], ['.5', '#33405c'], ['1', '#0c1018']], fog: '#1a2338', near: 70, far: 750, sun: [0.4, 0.75, 0.5], key: '#9ab4ff', ki: 1.5, hs: '#8296c4', hg: '#6d6358', hi: 1.7, expo: 1.2, win: 1.05, lamp: 4.2, pool: 0.85, sign: 0.9, st: 0.9, wet: 0, bth: 1.7, bloom: 0.28, sat: 0.78, con: 0.10, tint: [1.02, 1.0, 0.99] }
+    rain:   { sky: [['0', '#1f3560'], ['.2', '#3d5d94'], ['.34', '#7590ba'], ['.43', '#b4b3c6'], ['.475', '#e6c0ac'], ['.5', '#f8dcc0'], ['1', '#454b58']], fog: '#8f99b3', near: 60, far: 760, sun: [-0.84, 0.30, 0.40], key: '#ffdcc2', ki: 1.75, hs: '#a6b6da', hg: '#5b5d68', hi: 1.62, expo: 1.05, win: 0.72, lamp: 5.5, pool: 0.30, sign: 0.9, st: 0.6, wet: 1, bth: 2.1, bloom: 0.38, sat: 1.12, con: 0.13, tint: [1.0, 0.995, 1.015] },
+    sunset: { sky: [['0', '#2c4676'], ['.22', '#6a7eac'], ['.34', '#94a0bd'], ['.42', '#c9aeb0'], ['.46', '#e6bd9e'], ['.485', '#f3cd9c'], ['.5', '#fbe0b4'], ['1', '#5d5650']], fog: '#c2a096', near: 120, far: 900, sun: [-0.86, 0.36, 0.36], key: '#ffb983', ki: 4.0, hs: '#a9b4dc', hg: '#6c625c', hi: 1.15, expo: 0.98, win: 0.55, lamp: 1.6, pool: 0.16, sign: 0.45, st: 0.5, wet: 0, bth: 2.2, bloom: 0.26, sat: 1.04, con: 0.12, tint: [1.0, 1.0, 1.0] },
+    night:  { sky: [['0', '#050914'], ['.32', '#0c1730'], ['.46', '#1d2b48'], ['.5', '#33405c'], ['1', '#0c1018']], fog: '#1a2338', near: 70, far: 750, sun: [0.4, 0.75, 0.5], key: '#9ab4ff', ki: 1.5, hs: '#8296c4', hg: '#6d6358', hi: 1.7, expo: 1.2, win: 1.05, lamp: 4.2, pool: 0.85, sign: 0.9, st: 0.9, wet: 0, bth: 1.5, bloom: 0.5, sat: 0.78, con: 0.10, tint: [1.02, 1.0, 0.99] }
   };
   // 空は補正なし、地面は ACES を通して描くので、霞の色は「補正後に空の地平と同じ色になる値」を逆算する
   const fogFor = E => {
@@ -2689,7 +2685,8 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\n radiance *= 1.0 + 3.2 * (1.0 - smoothstep(0.15, 0.5, roughnessFactor));\n#endif'); }; FAC[k].customProgramCacheKey = () => 'fac3'; }
   FAC.store.onBeforeCompile = storeShader; FAC.store.customProgramCacheKey = () => 'store1';
 
-  const gl2 = renderer.capabilities.isWebGL2 && !!(renderer.extensions.get('EXT_color_buffer_float') || renderer.extensions.get('EXT_color_buffer_half_float'));
+  const PP = window.POSTPROCESSING; // pmndrs/postprocessing 6.29.3（three r125〜r148 対応）
+  const gl2 = !!PP && renderer.capabilities.isWebGL2 && !!(renderer.extensions.get('EXT_color_buffer_float') || renderer.extensions.get('EXT_color_buffer_half_float'));
   const fsCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new T.Scene(), fsQuad = new T.Mesh(new T.PlaneGeometry(2, 2)); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
   const pass = (fragmentShader, uniforms) => new T.ShaderMaterial({ uniforms, fragmentShader, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', depthTest: false, depthWrite: false, toneMapped: false });
   const draw = (mat, rt) => { fsQuad.material = mat; renderer.setRenderTarget(rt); renderer.render(fsScene, fsCam); };
@@ -2705,31 +2702,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         float R = 1.5, a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832, o = 0.0, rs = min(R / (z * uP.y) * 0.5, 0.16);
         for (int i = 0; i < 12; i++) { float f = (float(i) + 0.5) / 12.0, t = a + float(i) * 2.39996; vec2 q = vUv + vec2(cos(t) * uP.y / uP.x, sin(t)) * rs * sqrt(f); vec3 v = pos(q) - c; float L = length(v); o += max(0.0, dot(n, v) / (L + 1e-4) - 0.10 - z * 0.0012) * (1.0 - smoothstep(R * 0.6, R * 1.6, L)); }
         gl_FragColor = vec4(vec3(mix(clamp(1.0 - o / 12.0 * 2.6, 0.0, 1.0), 1.0, smoothstep(90.0, 160.0, z))), 1.0);
-      }`, { tD: U(null), uN: U(0.4), uF: U(1700), uT: U(new T.Vector2()), uP: U(new T.Vector2()) }),
-    bright: pass('varying vec2 vUv; uniform sampler2D tC; uniform vec2 uT; uniform float uTh; vec3 s(vec2 o){ vec3 c = min(texture2D(tC, vUv + o * uT).rgb, vec3(12.0)); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(uTh, uTh * 2.0, l) / (1.0 + l * 0.15); } void main(){ gl_FragColor = vec4((s(vec2(-1.)) + s(vec2(1., -1.)) + s(vec2(-1., 1.)) + s(vec2(1.))) * 0.25, 1.0); }', { tC: U(null), uT: U(new T.Vector2()), uTh: U(1) }),
-    down: pass('varying vec2 vUv; uniform sampler2D tC; uniform vec2 uT; void main(){ vec3 c = texture2D(tC, vUv).rgb * 4.0; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1. : 1., i == 0 || i == 2 ? -1. : 1.); c += texture2D(tC, vUv + o * uT).rgb; } gl_FragColor = vec4(c / 8.0, 1.0); }', { tC: U(null), uT: U(new T.Vector2()) }),
-    up: pass('varying vec2 vUv; uniform sampler2D tC, tB; uniform vec2 uT; void main(){ vec3 c = vec3(0.); for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) c += texture2D(tC, vUv + vec2(float(x), float(y)) * uT).rgb * (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(tB, vUv).rgb + c / 16.0 * 0.95, 1.0); }', { tC: U(null), tB: U(null), uT: U(new T.Vector2()) }),
-    comp: pass(`varying vec2 vUv; uniform sampler2D tC, tB, tA; uniform vec2 uAT; uniform float uBloom, uAO, uSat, uCon, uExp, uTime; uniform vec3 uTint; ${DEPTH}
-      ${T.ShaderChunk.tonemapping_pars_fragment.replace(/toneMappingExposure/g, 'uExp').replace('uniform float uExp;', '')}
-      void main(){
-        vec3 c = texture2D(tC, vUv).rgb, b = texture2D(tB, vUv).rgb; bool sky = texture2D(tD, vUv).x > 0.99999;
-        if (uAO > 0.0 && !sky) { float z = lin(vUv), s = 0.0, w = 0.0; for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) { vec2 q = vUv + (vec2(float(x), float(y)) + 0.5) * uAT; float k = 1.0 / (0.05 + abs(lin(q) - z)); s += texture2D(tA, q).r * k; w += k; } float a = s / w; c *= mix(vec3(1.0), mix(vec3(a), vec3(a * 0.92, a * 0.96, a) , 0.5), uAO * (1.0 - smoothstep(1.2, 3.0, max(c.r, max(c.g, c.b))))); }
-        c = sky ? c + b * uBloom * 0.5 : ACESFilmicToneMapping(c + b * uBloom);
-        c = clamp(c, 0.0, 1.0); c = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-        c *= uTint; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, uSat); c = mix(c, c * c * (3.0 - 2.0 * c), uCon);
-        vec2 v = vUv - 0.5; c *= 1.0 - dot(v, v) * 0.38;
-        c += (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
-        gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
-      }`, { tC: U(null), tB: U(null), tA: U(null), tD: U(null), uN: U(0.4), uF: U(1700), uAT: U(new T.Vector2()), uBloom: U(0), uAO: U(0), uSat: U(1), uCon: U(0), uExp: U(1), uTime: U(0), uTint: U(new T.Vector3(1, 1, 1)) }),
-    fxaa: pass(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uT;
-      void main(){
-        vec4 m = texture2D(tC, vUv); float nw = texture2D(tC, vUv - uT).a, ne = texture2D(tC, vUv + vec2(uT.x, -uT.y)).a, sw = texture2D(tC, vUv + vec2(-uT.x, uT.y)).a, se = texture2D(tC, vUv + uT).a;
-        float lo = min(m.a, min(min(nw, ne), min(sw, se))), hi = max(m.a, max(max(nw, ne), max(sw, se)));
-        if (hi - lo < max(0.03, hi * 0.11)) { gl_FragColor = vec4(m.rgb, 1.0); return; }
-        vec2 d = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se)); float q = max((nw + ne + sw + se) * 0.03125, 0.0078125); d = clamp(d / (min(abs(d.x), abs(d.y)) + q), -8.0, 8.0) * uT;
-        vec3 a = 0.5 * (texture2D(tC, vUv - d / 6.0).rgb + texture2D(tC, vUv + d / 6.0).rgb), b = a * 0.5 + 0.25 * (texture2D(tC, vUv - d * 0.5).rgb + texture2D(tC, vUv + d * 0.5).rgb); float l = dot(b, vec3(0.299, 0.587, 0.114));
-        gl_FragColor = vec4(l < lo || l > hi ? a : b, 1.0);
-      }`, { tC: U(null), uT: U(new T.Vector2()) })
+      }`, { tD: U(null), uN: U(0.4), uF: U(1700), uT: U(new T.Vector2()), uP: U(new T.Vector2()) })
   };
 
   // high=映り込み＋陰影＋にじみ、mid=粗い映り込み＋にじみ、low=仕上げ処理なし
@@ -2737,21 +2710,54 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   const phone = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 500;
   try { const v = localStorage.getItem('lrt-quality'); if (QN[v]) Q.mode = v; } catch { /* 保存できない環境 */ }
   const half = (w, h, o = {}) => new T.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), Object.assign({ type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false }, o));
+  // --- pmndrs/postprocessing の合成 ---
+  // シーン(HDR・MSAA) → [陰影 + BloomEffect + ToneMappingEffect(ACES) + 仕上げ] → FXAAEffect → 画面
+  const maxOf = 'float l=max(texel.r,max(texel.g,texel.b));';
+  class ShadeEffect extends (PP ? PP.Effect : Object) { // 深度だけから求める軽い SSAO。半分の解像度で描き、深度差を見てならす
+    constructor() { super('ShadeEffect', `uniform sampler2D tA; uniform vec2 uAT; uniform float uAO;
+      void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+        vec3 c = inputColor.rgb;
+        if (depth < 0.99999) { float z = -getViewZ(depth), s = 0.0, w = 0.0; for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) { vec2 q = uv + (vec2(float(x), float(y)) + 0.5) * uAT; float k = 1.0 / (0.05 + abs(-getViewZ(readDepth(q)) - z)); s += texture2D(tA, q).r * k; w += k; } float a = s / w; c *= mix(vec3(1.0), mix(vec3(a), vec3(a * 0.92, a * 0.96, a), 0.5), uAO * (1.0 - smoothstep(1.2, 3.0, max(c.r, max(c.g, c.b))))); }
+        outputColor = vec4(c, inputColor.a);
+      }`, { attributes: PP.EffectAttribute.DEPTH, blendFunction: PP.BlendFunction.SRC, uniforms: new Map([['tA', U(null)], ['uAT', U(new T.Vector2())], ['uAO', U(0.85)]]) }); this.rt = half(1, 1, { type: T.UnsignedByteType }); this.uniforms.get('tA').value = this.rt.texture; }
+    setDepthTexture(d) { P.ao.uniforms.tD.value = d; }
+    setSize(w, h) { this.rt.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); this.uniforms.get('uAT').value.set(2 / w, 2 / h); P.ao.uniforms.uT.value.set(2 / w, 2 / h); }
+    update() { const ty = Math.tan(camera.fov * Math.PI / 360); P.ao.uniforms.uP.value.set(ty * camera.aspect, ty); draw(P.ao, this.rt); }
+    dispose() { super.dispose(); this.rt.dispose(); }
+  }
+  // 時間帯ごとの色味・周辺減光・粒子。空は ACES を通さず元の色を保ち、にじみは半分だけ乗せる（空を白く飛ばさない）。ここで表示用の値（sRGB）にする
+  class GradeEffect extends (PP ? PP.Effect : Object) {
+    constructor(bloom) { super('GradeEffect', `uniform sampler2D tDep, tBl; uniform float uBl, uSat, uCon, uT; uniform vec3 uTint;
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        vec3 c = texture2D(tDep, uv).x > 0.99999 ? texture2D(inputBuffer, uv).rgb + texture2D(tBl, uv).rgb * uBl * 0.5 : inputColor.rgb;
+        c = clamp(c, 0.0, 1.0); c = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+        c *= uTint; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, uSat); c = mix(c, c * c * (3.0 - 2.0 * c), uCon);
+        vec2 v = uv - 0.5; c *= 1.0 - dot(v, v) * 0.38;
+        c += (fract(sin(dot(gl_FragCoord.xy + uT, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
+        outputColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+      }`, { blendFunction: PP.BlendFunction.SRC, uniforms: new Map([['tDep', U(null)], ['tBl', U(bloom.texture)], ['uBl', U(0)], ['uSat', U(1)], ['uCon', U(0)], ['uT', U(0)], ['uTint', U(new T.Vector3(1, 1, 1))]]) }); }
+    setDepthTexture(d) { this.uniforms.get('tDep').value = d; }
+  }
   function sizePost() {
-    if (Q.rt) { [Q.rt.main, Q.rt.ldr, Q.rt.ao, Q.rt.refl, ...Q.rt.b, ...Q.rt.u].forEach(r => { if (r) { if (r.depthTexture) r.depthTexture.dispose(); r.dispose(); } }); Q.rt = null; }
+    renderer.getDrawingBufferSize(px); const [w, h] = [px.x, px.y], k = Q.tier === 'high' ? 0.6 : 0.36;
+    if (Q.rt && Q.rt.tier === Q.tier) { Q.rt.comp.setSize(); renderer.autoClear = true; Q.rt.refl.setSize(Math.max(1, w * k | 0), Math.max(1, h * k | 0)); Q.fr = 0; return; } // 大きさだけ変わった
+    if (Q.rt) { Q.rt.comp.dispose(); Q.rt.refl.dispose(); Q.rt = null; }
     if (Q.tier === 'low') return;
-    renderer.getDrawingBufferSize(px); const [w, h] = [px.x, px.y], o = { b: [], u: [] };
-    o.main = half(w, h, { depthBuffer: true, depthTexture: new T.DepthTexture(w, h, T.UnsignedIntType) });
-    o.ldr = half(w, h, { type: T.UnsignedByteType });
-    for (let i = 1; i <= 6; i++) { o.b.push(half(w >> i, h >> i)); if (i < 6) o.u.push(half(w >> i, h >> i)); }
-    if (Q.tier === 'high') o.ao = half(w >> 1, h >> 1, { type: T.UnsignedByteType });
-    const k = Q.tier === 'high' ? 0.6 : 0.36; o.refl = half(w * k, h * k, { depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); Q.fr = 0;
-    Q.rt = o;
+    const o = { tier: Q.tier }, comp = o.comp = new PP.EffectComposer(renderer, { frameBufferType: T.HalfFloatType, multisampling: Math.min(Q.tier === 'high' ? 4 : 2, renderer.capabilities.maxSamples || 0) });
+    comp.outputBuffer.dispose(); comp.outputBuffer = half(w, h, { type: T.UnsignedByteType }); // 1段目の出力は仕上がった色なので 8bit・MSAA なしで足りる
+    const bloom = o.bloom = new PP.BloomEffect({ blendFunction: PP.BlendFunction.ADD, mipmapBlur: true, luminanceThreshold: 2, luminanceSmoothing: 2, intensity: 0, radius: 0.72, levels: 7 });
+    // 明るさは最大の成分で測る（赤い尾灯や橙の行先表示も拾う）。点の強すぎる反射は抑えてちらつきを防ぐ
+    const lm = bloom.luminanceMaterial, f = lm.fragmentShader.replace('float l=luminance(texel.rgb);', 'texel.rgb=min(texel.rgb,vec3(12.0));' + maxOf + 'texel.rgb/=1.0+l*0.15;'); if (f === lm.fragmentShader) console.warn('BloomEffect の明るさ判定を差し替えられませんでした'); lm.fragmentShader = f; lm.needsUpdate = true;
+    o.grade = new GradeEffect(bloom); const fx = [bloom, new PP.ToneMappingEffect({ adaptive: false, mode: PP.ToneMappingMode.ACES_FILMIC }), o.grade]; if (Q.tier === 'high') fx.unshift(o.shade = new ShadeEffect());
+    const main = new PP.EffectPass(camera, ...fx), aa = new PP.EffectPass(camera, new PP.FXAAEffect()); main.encodeOutput = aa.encodeOutput = false;
+    comp.addPass(new PP.RenderPass(scene, camera)); comp.addPass(main); comp.addPass(aa); if (!comp.depthTexture) { const d = comp.createDepthTexture(); comp.passes.forEach(p => p.setDepthTexture(d)); }
+    comp.setSize(); renderer.autoClear = true; // 鏡・映り込みの描画は自分で画面を消す
+    o.refl = half(w * k, h * k, { depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); Q.fr = 0; Q.rt = o;
   }
   function applyTier(t) { VIEW = t === 'low' ? 620 : 900;
     if (!gl2) t = 'low';
     Q.tier = t; Q.skip = 1.5; Q.acc = Q.n = Q.bad = 0;
-    const vw = viewport.clientWidth || innerWidth, vh = viewport.clientHeight || innerHeight, dpr = window.devicePixelRatio || 1, cap = { high: 3.0e6, mid: 1.3e6, low: 1.0e6 }[t];
+    const vw = viewport.clientWidth || innerWidth, vh = viewport.clientHeight || innerHeight, dpr = window.devicePixelRatio || 1, cap = { high: 2.4e6, mid: 1.2e6, low: 1.0e6 }[t];
     renderer.setPixelRatio(Math.min(t === 'high' ? 2 : dpr, { high: 2, mid: 1.6, low: 1.5 }[t], Math.max(0.7, Math.sqrt(cap / (vw * vh))))); renderer.setSize(vw, vh);
     const sm = { high: 3072, mid: 2048, low: 1024 }[t]; if (keyLight.shadow.mapSize.x !== sm) { keyLight.shadow.mapSize.set(sm, sm); if (keyLight.shadow.map) { keyLight.shadow.map.dispose(); keyLight.shadow.map = null; } }
     renderer.toneMapping = t === 'low' ? T.ACESFilmicToneMapping : T.NoToneMapping;
@@ -2785,23 +2791,21 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     renderer.setRenderTarget(Q.rt.refl); renderer.render(scene, vCam);
     hid.forEach(g => { g.visible = true; }); MAT.pool.visible = pv; ground.visible = true; WET.uRefl.value = Q.rt.refl.texture; WET.uReflOn.value = 1; return true;
   }
+  const BLOOM_K = 5.4; // 段ごとの足し合わせから MipmapBlur の平均へ変わったぶんの強さ合わせ
   function renderFrame(t, FS, y) {
     watchFps();
     const inCab = GAME.camMode === 'cab' && !WALK.on; allCones.forEach(cn => { cn.material.visible = !inCab; });
     if (Q.tier === 'low') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
-    const o = Q.rt, E = ENV[GAME.env], w = o.main.width, h = o.main.height; let did = false; WET.uPlane.value = y;
+    const o = Q.rt, E = ENV[GAME.env]; let did = false; WET.uPlane.value = y;
     // 標準画質の映り込みは2フレームに1回だけ描き直す
     nearU.value = !WALK.on && (GAME.camMode === 'chase' || GAME.camMode === 'hero') ? 1 : 0;
     const riv = o.refl && Q.tier !== 'low' && FS > RIVER[0] - 160 && FS < RIVER[1] + 160 && (camera.position.y - riverY) > 0.5; rivOn.value = 0;
     if (riv) { WET.uPlane.value = riverY; did = renderReflection(riverY, FS); rivOn.value = did ? (GAME.env === 'sunset' || GAME.env === 'rain' ? 0.6 : 1) : 0; } else if (o.refl && WET.uWet.value > 0) { if (Q.tier === 'mid' && (Q.fr = (Q.fr || 0) + 1) % 2 === 0 && WET.uReflOn.value) did = 'kept'; else did = renderReflection(y, FS); } if (!did) { WET.uReflOn.value = 0; WET.uRefl.value = blackTex; }
     if (did === true) renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(o.main); renderer.render(scene, camera); renderer.shadowMap.autoUpdate = true;
-    if (o.ao) { const u = P.ao.uniforms; u.tD.value = o.main.depthTexture; u.uT.value.set(2 / w, 2 / h); const ty = Math.tan(camera.fov * Math.PI / 360); u.uP.value.set(ty * camera.aspect, ty); draw(P.ao, o.ao); }
-    { const u = P.bright.uniforms; u.tC.value = o.main.texture; u.uT.value.set(1 / w, 1 / h); u.uTh.value = E.bth; draw(P.bright, o.b[0]); }
-    for (let i = 1; i < 6; i++) { P.down.uniforms.tC.value = o.b[i - 1].texture; P.down.uniforms.uT.value.set(1 / o.b[i - 1].width, 1 / o.b[i - 1].height); draw(P.down, o.b[i]); }
-    for (let i = 4; i >= 0; i--) { const s = i === 4 ? o.b[5] : o.u[i + 1], u = P.up.uniforms; u.tC.value = s.texture; u.tB.value = o.b[i].texture; u.uT.value.set(1 / s.width, 1 / s.height); draw(P.up, o.u[i]); }
-    { const u = P.comp.uniforms; u.tC.value = o.main.texture; u.tB.value = o.u[0].texture; u.tA.value = o.ao ? o.ao.texture : blackTex; u.tD.value = o.main.depthTexture; u.uAT.value.set(2 / w, 2 / h); u.uBloom.value = E.bloom; u.uAO.value = o.ao ? 0.85 : 0; u.uSat.value = E.sat; u.uCon.value = E.con; u.uExp.value = renderer.toneMappingExposure; u.uTime.value = (t * 60 | 0) % 97; u.uTint.value.set(...E.tint); draw(P.comp, o.ldr); }
-    P.fxaa.uniforms.tC.value = o.ldr.texture; P.fxaa.uniforms.uT.value.set(1 / w, 1 / h); draw(P.fxaa, null);
+    o.bloom.intensity = E.bloom * BLOOM_K; o.bloom.luminanceMaterial.threshold = E.bth; o.bloom.luminanceMaterial.smoothing = E.bth;
+    { const u = o.grade.uniforms; u.get('uBl').value = E.bloom * BLOOM_K; u.get('uSat').value = E.sat; u.get('uCon').value = E.con; u.get('uT').value = (t * 60 | 0) % 97; u.get('uTint').value.set(...E.tint); }
+    const now = performance.now(), dt = Math.min(0.1, (now - (o.t || now)) / 1000); o.t = now;
+    renderer.autoClear = false; o.comp.render(dt); renderer.autoClear = true; renderer.shadowMap.autoUpdate = true; renderer.setRenderTarget(null);
   }
 
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -2948,7 +2952,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     if (ownBusy()) { showBanner('乗降中', 'お客様の乗り降りが終わるまでお待ちください', '#f59e0b'); return; }
     GAME.doorsOpen = !GAME.doorsOpen;
     document.getElementById('btn-doors').classList.toggle('active', GAME.doorsOpen);
-    if (SND.buf && soundEnabled) sndDoor(GAME.doorsOpen); else playChime(GAME.doorsOpen);
+    if (soundEnabled) { ensureAudio(); sndDoor(GAME.doorsOpen); }
     if (GAME.doorsOpen && GAME.phase === 'STOPPED') {
       GAME.phase = 'BOARDED'; GAME.boardTimer = 1.6;
       document.getElementById('mission-status').textContent = 'お客様乗降中...';
@@ -2967,14 +2971,13 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }
 
   document.getElementById('btn-doors').addEventListener('click', toggleDoors);
-  document.getElementById('btn-horn').addEventListener('click', playTramBell);
+  document.getElementById('btn-horn').addEventListener('click', () => AU.horn());
   document.getElementById('btn-eb-quick').addEventListener('click', () => setBrake(5));
   document.getElementById('btn-sound').addEventListener('click', e => {
     soundEnabled = !soundEnabled;
     e.currentTarget.textContent = soundEnabled ? '音ON' : '音OFF';
     e.currentTarget.classList.toggle('active', soundEnabled);
-    if (!soundEnabled && motorGain) motorGain.gain.value = 0;
-    if (!soundEnabled) sndHush();
+    AU.mute(!soundEnabled); if (soundEnabled) AU.unlock();
   });
   document.getElementById('btn-env').addEventListener('click', e => {
     const order = ['rain', 'day', 'sunset', 'night'];
@@ -3074,7 +3077,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') setNotch(getNotch() + 1); // Down = Accel
     else if (e.key === ' ') { e.preventDefault(); setNotch(-5); }                                // Space = EB
     else if (e.key === 'd' || e.key === 'D') toggleDoors();
-    else if (e.key === 'h' || e.key === 'H') playTramBell();
+    else if (e.key === 'h' || e.key === 'H') AU.horn();
   });
 
   function resize() {
@@ -3091,55 +3094,30 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   // =========================================================================
   // 8c. 実際に乗って録音した音（走行音・ドア・放送・メロディー）
   // =========================================================================
-  const SND_DATA = window.LRT_SOUND;
-  const SND = { buf: null, loading: false, out: null, run: null, idle: null, roll: null, voice: [], busy: 0, next: 0, said: '', beepAt: 0, played: [] };
-  function sndLoad() {
-    if (!SND_DATA || SND.loading || !audioCtx) return; SND.loading = true;
-    const s = atob(SND_DATA.b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
-    audioCtx.decodeAudioData(a.buffer, b => {
-      const X = audioCtx; SND.buf = b; SND.out = X.createGain(); const c = X.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 4; SND.out.gain.value = 1.5; SND.out.connect(c); c.connect(X.destination);
-      SND.run = X.createGain(); SND.run.gain.value = 0; SND.run.connect(SND.out);
-      for (const k of ['idle', 'roll']) { const q = X.createBufferSource(), g = X.createGain(), [p, l] = SND_DATA.pos[k]; q.buffer = b; q.loop = true; q.loopStart = p + 0.1; q.loopEnd = p + l - 0.3; g.gain.value = 0; q.connect(g); g.connect(SND.run); q.start(0, p + 0.1); SND[k] = { q, g }; }
-      if (motorGain) motorGain.gain.value = 0;
-    }, () => {}); // 読み込めないときは従来の合成音のまま
-  }
-  function sndPlay(k, after = 0, gain = 1, voice = false) {
-    const [p, l] = SND_DATA.pos[k], q = audioCtx.createBufferSource(), g = audioCtx.createGain(), at = audioCtx.currentTime + after; q.buffer = SND.buf; g.gain.value = gain; q.connect(g); g.connect(SND.out); q.start(at, p, l + 0.05);
-    if (voice) { SND.voice.push(q); SND.busy = Math.max(SND.busy, at + l); } SND.played.push(k); if (SND.played.length > 40) SND.played.shift(); return l;
-  }
-  function sndHush() { SND.voice.forEach(q => { try { q.stop(); } catch {} }); SND.voice = []; SND.busy = 0; }
+  const SND = { said: '', beepAt: 0 }, sndPlay = AU.clip, sndHush = AU.hush;
   // ドア：開＝チャイムと到着放送、閉＝チャイム→閉まる音→「発車します」
   function sndDoor(open) {
-    sndHush(); const i = GAME.targetIdx, up = GAME.dir < 0, now = audioCtx.currentTime;
+    sndHush(); const i = GAME.targetIdx, up = GAME.dir < 0, now = AU.now(); AU.door(open, 1, open ? 0.35 : 1.1);
+    if (!AU.buf) { AU.bell(open); return; } // 録音がまだ読めていないとき
     if (open) {
       // 到着：チャイム→「○○です」。宇都宮駅東口と行き先は実際の車内放送
       let d; if (i === 0 && up) d = sndPlay('arr0', 0, 1, true);
       else { d = sndPlay('chime', 0, 1, true); if (GAME.phase === 'STOPPED') { d += 0.15; d += sndPlay('n' + i, d, 1, true); if (up) { d += 0.8; d += sndPlay('dest', d, 1, true); } } }
       SND.beepAt = now + Math.max(4.45, d + 0.6);
-    } else { sndPlay('chime', 0, 1, true); sndPlay('thud', 1.25, 0.8, true); sndPlay('dep', 2.0, 1, true); SND.said = ''; }
+    } else { sndPlay('chime', 0, 1, true); sndPlay('dep', 2.9, 1, true); SND.said = ''; }
   }
-  const grainEnv = Float32Array.from({ length: 33 }, (_, i) => Math.sin(Math.PI * i / 32) ** 2);
-  function sndGrain(k, t, gain) { const [p, l] = SND_DATA.pos[k], q = audioCtx.createBufferSource(), g = audioCtx.createGain(); q.buffer = SND.buf; g.gain.value = 0; g.gain.setValueCurveAtTime(grainEnv.map(v => v * gain), SND.next, 0.24); q.connect(g); g.connect(SND.run); q.start(SND.next, p + clamp(t + (Math.random() - 0.5) * 0.05, 0.02, l - 0.27), 0.25); }
+  const CURV = () => Math.abs(sampleRoute(GAME.sHero + 2).heading - sampleRoute(GAME.sHero - 2).heading) / 4;
   function sndStep() {
-    if (!audioCtx) return; if (!SND.buf) { sndLoad(); return; }
-    const X = audioCtx, now = X.currentTime, v = GAME.speed, on = soundEnabled, set = (g, x, T = 0.12) => g.gain.setTargetAtTime(x, now, T);
-    set(SND.out, on ? 1.5 : 0, 0.05); set(SND.run, WALK.on ? 0 : now < SND.busy ? 0.6 : 1, 0.25); const r = clamp(v / 11.1, 0, 1), hi = clamp((v - 11.1) / 8.4, 0, 1); set(SND.idle.g, 0.9 - 0.3 * r); set(SND.roll.g, 0.8 * Math.pow(r, 1.35) + 0.22 * hi); SND.roll.q.playbackRate.setTargetAtTime(0.72 + 0.28 * r + 0.24 * hi, now, 0.15);
-    // 加速・減速の音は、録音のうち今の速度に当たる所を細かくつないで鳴らす
-    if (SND.next < now) SND.next = now + 0.02;
-    while (SND.next < now + 0.16) {
-      if (on && !WALK.on && !GAME.doorsOpen) {
-        if (GAME.pwr > 0 && !GAME.over && (v > 0.05 || !GAME.doorsOpen)) sndGrain('acc', v < 6 ? 0.1 + v : 5.2 + Math.random() * 1.5, (v > 10.6 ? 0.45 : 0.7 + 0.1 * GAME.pwr));
-        else if ((GAME.brk > 0 || GAME.over) && v > 0.25) sndGrain('dec', v > 6.4 ? clamp((11.1 - v) * 0.7, 0.2, 3.2) : 11.45 - v, 1);
-      }
-      SND.next += 0.12;
-    }
+    if (!AU.ready) return; const s = GAME.sHero, v = GAME.speed, on = soundEnabled, now = AU.now();
+    AU.step({ v, s, pwr: GAME.pwr, brk: GAME.brk, over: GAME.over, doors: GAME.doorsOpen, walk: WALK.on, curve: CURV(), wet: WET.uWet.value > 0, hollow: deckY(s) > 1.5 });
+    if (!AU.buf) return;
     if (GAME.doorsOpen && on && !WALK.on && now > SND.beepAt) { sndPlay('beep', 0, 0.8); SND.beepAt = now + 4.05; }
     // 発車して速度が乗ったら次の停留場の放送
     const key = GAME.targetIdx + '|' + GAME.dir, d = (STATIONS[GAME.targetIdx].s - GAME.sHero) * GAME.dir;
-    if (on && !WALK.on && GAME.phase === 'DRIVING' && SND.said !== key && v > 3.5 && now > SND.busy + 0.4 && d > 60) { SND.said = key; const i = GAME.targetIdx; sndPlay(i === 18 ? 'mel' : 'ding', 0, 1, true); let t = i === 18 ? 8.9 : 2; t += sndPlay('s' + i, t, 1, true); if (i === 0) { t += 0.8; t += sndPlay('mel', t, 1, true); sndPlay('term', t + 0.3, 1, true); } }
-    if (WALK.on && SND.voice.length) sndHush();
+    if (on && !WALK.on && GAME.phase === 'DRIVING' && SND.said !== key && v > 3.5 && now > AU.busy + 0.4 && d > 60) { SND.said = key; const i = GAME.targetIdx; sndPlay(i === 18 ? 'mel' : 'ding', 0, 1, true); let t = i === 18 ? 8.9 : 2; t += sndPlay('s' + i, t, 1, true); if (i === 0) { t += 0.8; t += sndPlay('mel', t, 1, true); sndPlay('term', t + 0.3, 1, true); } }
+    if (WALK.on && AU.speaking()) sndHush();
   }
-  for (const e of ['pointerup', 'touchend', 'keydown']) window.addEventListener(e, () => { if (soundEnabled) { ensureAudio(); sndLoad(); } }, { passive: true });
+  for (const e of ['pointerup', 'touchend', 'keydown']) window.addEventListener(e, () => ensureAudio(), { passive: true });
 
   // =========================================================================
   // 8d. 対向列車：停留場に止まり、ドアを開けて人が乗り降りしてから発車する
@@ -3185,7 +3163,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     }
     if (OPP.at >= 0) {
       GAME.vOpp = 0; const was = OPP.t, last = OPP.at === (od > 0 ? STATIONS.length - 1 : 0); OPP.t += dt;
-      const flip = (o, k) => { OPP.open = o; const far = Math.abs(GAME.sOpp - (WALK.on ? WALK.s : GAME.sHero)); if (SND.buf && soundEnabled && !WALK.on && far < 45 && audioCtx.currentTime > SND.busy) sndPlay(k, 0, 0.35 * (1 - far / 45)); };
+      const flip = (o, k) => { OPP.open = o; const far = Math.abs(GAME.sOpp - (WALK.on ? WALK.s : GAME.sHero)); if (AU.buf && soundEnabled && !WALK.on && far < 45 && AU.now() > AU.busy) sndPlay(k, 0, 0.35 * (1 - far / 45)); };
       if (was < 1 && OPP.t >= 1) flip(true, 'chime');
       if (!last && was < 9 && OPP.t >= 9) flip(false, 'chime');
       // 発車：すぐ前の信号が青になるまで停留場で待つ
@@ -3402,22 +3380,10 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     cabCams(t);
   }
   // 動作確認用（URL に ?debug を付けたときだけ）
-  if (/[?&]debug\b/.test(location.search)) window.__LRT = { GAME, WALK, heroTrain, oppTrain, renderer, scene, camera, controls, snapCam, setEnv, walkGo, walkView, walkEnter, walkLeave, setNotch, toggleDoors, signals, trafficCars, chunks, Q, STATIONS, MAT, ENV, applyTier, T, sampleRoute, poleLat, nearCross, nearX, ROUTE_LEN, get ready() { return BOOT.done; } };
+  if (/[?&]debug\b/.test(location.search)) window.__LRT = { GAME, WALK, heroTrain, oppTrain, renderer, scene, camera, controls, snapCam, setEnv, walkGo, walkView, walkEnter, walkLeave, setNotch, toggleDoors, signals, trafficCars, chunks, Q, STATIONS, MAT, ENV, applyTier, T, sampleRoute, poleLat, nearCross, nearX, ROUTE_LEN, LIMIT_ZONES, lineCap, get ready() { return BOOT.done; } };
   const clock = new T.Clock(); let frames = 0;
-  let last = null, sqGain = null;
+  let last = null;
   function resetFollow() { last = null; }
-  // 急カーブのきしみ音
-  function squeal(v) {
-    if (!audioCtx) return;
-    if (!sqGain) {
-      const n = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const src = audioCtx.createBufferSource(); src.buffer = n; src.loop = true; sqGain = audioCtx.createGain(); sqGain.gain.value = 0;
-      for (const [f, q] of [[2350, 38], [3120, 50]]) { const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; src.connect(bp); bp.connect(sqGain); }
-      sqGain.connect(audioCtx.destination); src.start();
-    }
-    sqGain.gain.setTargetAtTime(soundEnabled ? v : 0, audioCtx.currentTime, 0.15);
-  }
-
   const stopMark = new T.Group(); scene.add(stopMark);
   { const m = new T.Mesh(new T.PlaneGeometry(0.7, 2.7), new T.MeshBasicMaterial({ color: 0x18e07a, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); m.rotation.x = -Math.PI / 2; stopMark.add(m); }
   renderer.setAnimationLoop(() => {
@@ -3469,10 +3435,6 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     skyDome.position.z = pF.z;
 
     sndStep();
-    if (motorOsc && motorGain && soundEnabled && !SND.buf) {
-      motorOsc.frequency.value = 65 + GAME.speed * 18;
-      motorGain.gain.value = GAME.speed > 0.2 ? 0.014 + (GAME.speed / MAX_SPEED) * 0.022 : 0;
-    }
 
     // Camera follow
     // 列車の向きの変化に合わせてカメラも回す（90度カーブでも追従）
@@ -3620,8 +3582,6 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       document.getElementById('lim-txt').textContent = GAME.over ? 'ATS作動 自動減速中' : inZone ? `${side}急カーブ通過中 あと${Math.ceil(zone.ext)}m` : `${side}急カーブ R${zone.R}まで ${Math.round(zd)}m`;
       if (inZone && kmh > zone.kmh + 0.5) speedEl.classList.add('over'); else if (!nearIntersection) speedEl.classList.remove('over');
     }
-    const curv = Math.abs(sampleRoute(GAME.sHero + 2).heading - sampleRoute(GAME.sHero - 2).heading) / 4;
-    squeal(curv > 1 / 100 && GAME.speed > 0.6 ? Math.min(0.09, 0.02 + GAME.speed * 0.011) : 0);
     { const ms = document.getElementById('mission-status'); if (GAME.sHero > 135 && ms.textContent.startsWith('すぐ左へ')) ms.textContent = '赤信号停止・交差点30km/h以下に注意！'; }
     document.getElementById('road-name').textContent = roadName(GAME.sHero);
 

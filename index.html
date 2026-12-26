@@ -259,6 +259,7 @@
     #walk-speeds, #walk-speeds button, #walk-views button { flex: 1 1 0; min-width: 0; padding: 0 2px; } .walk-panel .big { flex-basis: 74px; }
   }
   .map-credit { position: fixed; left: 8px; bottom: 3px; z-index: 5; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
+  .map-credit i { font-style: normal; } @media (max-width: 640px) { .map-credit { left: 6px; bottom: 2px; font-size: min(8px, 2.05vw); line-height: 1.1; white-space: nowrap; } .map-credit i { display: none; } }
   body.walk .map-credit { bottom: 3px; } @media (max-width: 899px) { body.walk .map-credit { top: 0; bottom: auto; } }
   @media (max-height: 460px) and (orientation: landscape) {
     .lever-panel { padding: 6px 6px 8px; gap: 3px; } .lever-title { display: none; } .lever-track { height: 158px; } .lever-ticks span { font-size: 9px; }
@@ -354,7 +355,7 @@
     </div>
   </div>
 
-  <div class="map-credit">地図データ © OpenStreetMap contributors, Overture Maps</div>
+  <div class="map-credit"><i>建物：</i>国土交通省 Project PLATEAU（加工<i>して作成</i>）｜<i>地図データ </i>© OpenStreetMap contributors, Overture Maps</div>
 
   <div class="feedback-banner" id="feedback">
     <div class="fb-title" id="fb-title">PERFECT!</div>
@@ -398,9 +399,14 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="assets/vendor/postprocessing-6.29.3.min.js"></script>
+<link rel="prefetch" as="script" href="assets/vendor/Tone-15.1.22.js">
 <script src="js/assets.js"></script>
 <script src="js/route-data.js"></script>
+<script src="js/plateau-data.js"></script>
 <script src="js/sound-data.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+
 </body>
 </html>
