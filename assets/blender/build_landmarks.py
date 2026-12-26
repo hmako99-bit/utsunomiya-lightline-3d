@@ -1,6 +1,6 @@
 """沿線の施設 landmarks.glb: [norender] [noexport] [only=名前]
 
-ベルモール／平出いずみ幼稚園／アークタウン／清原中央公園／かしの森公園。
+ベルモール／平出むつみ幼稚園／アークタウン／清原中央公園／かしの森公園。
 敷地に据える部品は、実測の輪郭（OpenStreetMap）に合わせ「x=東, z=南」で書き、原点は ORIGIN（game.js の LMO と同じ値）。
 看板・ベンチ・遊具などの小物は原点まわりに作り、ゲーム側で並べる（正面が +z）。
 """
@@ -8,7 +8,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from facade_kit import *
 
-KINDER_NAME = '平出いずみ幼稚園'
+KINDER_NAME = '平出むつみ幼稚園'
 ORIGIN = dict(LM_BellMall=(-1050, 0), LM_BellDeck=(-1142, -98), LM_Kinder=(-236, -163.5), LM_KinderYard=(-236, -132), LM_ArcHall=(-108.9, -63.3), LM_ArcSkate=(37.3, -53.1), LM_ArcShops=(-58.3, -130.5), LM_ArcOffice=(36, -160.6), LM_ArcFront=(-40, -95), LM_Kiyohara=(3856, 1060), LM_KiyoTennis=(3835, 922))
 P4 = lambda P, k: [(x - ORIGIN[k][0], z - ORIGIN[k][1]) for x, z in P]
 O3 = {}
