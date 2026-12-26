@@ -4,7 +4,7 @@
   const T = window.THREE, $ = id => document.getElementById(id);
   const CDN = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/gltf/';
   // 値は進み具合の計算に使うおおよそのバイト数
-  const FILES = { bridge_parts: 10212, car_end: 632432, car_mid: 418088, bellows: 13184, station_shelter: 101952, catenary_pole: 41264, traffic_signal: 17344, street_tree: 203584, traffic_cars: 196684, passenger: 310096 };
+  const FILES = { bridge_parts: 10212, car_end: 470836, car_mid: 206192, bellows: 13184, station_shelter: 101952, catenary_pole: 41264, traffic_signal: 17344, street_tree: 203584, traffic_cars: 196684, passenger: 1507024, streetscape: 316548 };
   const TIMEOUT = 30000, LOAD_SHARE = 0.45;
   const B = window.LRT_BOOT = { done: false, missing: [], shown: 0 };
 
@@ -34,21 +34,22 @@
   window.addEventListener('keydown', e => { if (!B.done) e.stopImmediatePropagation(); }, true);
 
   // 頂点カラーは量子化されて届くので 0..1 の3成分へ、UV はキャンバス画像に合わせて上下を戻す
-  function clean(src) {
+  function clean(src, keepV) {
     const g = new T.BufferGeometry(), A = src.attributes, n = A.position.count;
     const full = { Uint8Array: 255, Uint16Array: 65535, Int8Array: 127, Int16Array: 32767 };
     const pull = (a, k) => { const s = a.normalized || k === 3 && a !== A.position && a !== A.normal ? 1 / (full[a.array.constructor.name] || 1) : 1, o = new Float32Array(n * k); for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) o[i * k + j] = a.array[i * a.itemSize + j] * s; return o; };
     g.setAttribute('position', new T.BufferAttribute(pull(A.position, 3), 3));
     g.setAttribute('normal', new T.BufferAttribute(pull(A.normal, 3), 3));
     if (A.color) g.setAttribute('color', new T.BufferAttribute(pull(A.color, 3), 3));
-    const uv = A.uv ? pull(A.uv, 2) : new Float32Array(n * 2); if (A.uv) for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i];
+    const uv = A.uv ? pull(A.uv, 2) : new Float32Array(n * 2); if (A.uv && !keepV) for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i];
     g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    if (A.skinIndex) { g.setAttribute('skinIndex', A.skinIndex); g.setAttribute('skinWeight', A.skinWeight); }
     g.setIndex(src.index); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
   }
-  // { 部品名: { pos, prims: [{ m: 素材名, g: 形状 }] } } に整える
+  // { 部品名: { pos, prims: [{ m: 素材名, g: 形状 }] } } に整える。画像つきの素材は src に、骨組みは rig（骨の名前と位置）に残す
   function tidy(gltf) {
     const out = {};
-    gltf.scene.children.forEach(node => { const prims = []; node.traverse(o => { if (o.isMesh) prims.push({ m: o.material.name.replace(/[._]\d+$/, ''), g: clean(o.geometry) }); }); out[node.name] = { pos: node.position.toArray(), prims }; });
+    gltf.scene.children.forEach(node => { const prims = []; node.traverse(o => { if (o.isMesh) { const q = { m: o.material.name.replace(/[._]\d+$/, ''), g: clean(o.geometry, !!o.material.map) }; if (o.material.map) q.src = o.material; if (o.isSkinnedMesh) q.rig = o.skeleton.bones.map((b, i) => ({ name: b.name.replace(/[._]\d+$/, ''), pos: new T.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[i].clone().invert()) })); prims.push(q); } }); out[node.name.replace(/^Rig_/, '')] = { pos: node.position.toArray(), prims }; });
     return out;
   }
   function loadAll() {
