@@ -91,9 +91,13 @@ def side_tools(b, S, k, wins, doors, x0, x1):
     for w in wins:
         P = [S.fx(x, y) for x, y in w]
         S.reveal(b, P, k, 0, -0.05, 'LRT_Plain', '#111316')
+        S.ribbon(b, 'LRT_Plain', [S.fx(x, y) for x, y in offset_poly(w, 0.006)] + [S.fx(*offset_poly(w, 0.006)[0])], 0.016, '#0b0c0d', k, 0.0045)   # 窓ゴム
     for a, c in doors:
         P = [S.fx(x, y) for x, y in ((a, DY[0]), (a, DY[1]), (c, DY[1]), (c, DY[0]))]
         S.reveal(b, P, k, 0, -0.10, 'LRT_Plain', '#101215', closed=False)
+        e = 0.014
+        S.ribbon(b, 'LRT_Plain', [S.fx(x, y) for x, y in ((a - e, DY[0]), (a - e, DY[1] + e), (c + e, DY[1] + e), (c + e, DY[0]))], 0.026, '#08090a', k, 0.004)     # 戸袋まわりの気密ゴム
+        S.ribbon(b, 'LRT_Gloss', [S.fx(x, y) for x, y in ((a - 0.036, DY[0]), (a - 0.036, DY[1] + 0.036), (c + 0.036, DY[1] + 0.036), (c + 0.036, DY[0]))], 0.005, '#3a3f44', k, 0.003)
         z = k * 1.29
         b.box('LRT_Metal', ((a + c) / 2, 0.30, z), (c - a, 0.05, 0.07), '#3b3f43')
         b.box('LRT_Metal', ((a + c) / 2, 0.372, k * 1.20), (c - a, 0.012, 0.12), '#a8adb0', skip='-y')
@@ -125,7 +129,9 @@ def door(name, cx, k, h):
         f('LRT_Gloss', -w, -w + 0.045, y0 + 0.16, y1 - 0.09, K); f('LRT_Gloss', w - 0.045, w, y0 + 0.16, y1 - 0.09, K)
     P = [(-w + 0.045, y0 + 0.16, 0.012 * k), (w - 0.045, y0 + 0.16, 0.012 * k), (w - 0.045, y1 - 0.09, 0.012 * k), (-w + 0.045, y1 - 0.09, 0.012 * k)]
     b.quad('LRT_Glass', P if k > 0 else P[::-1], '#ffffff')
-    for x in (-w, w): b.box('LRT_Gloss', (x, (y0 + y1) / 2, 0), (0.014, y1 - y0, 0.036), K)
+    for x in (-w, w): b.box('LRT_Plain', (x, (y0 + y1) / 2, 0), (0.018, y1 - y0, 0.044), '#070809', bevel=0.004)     # 戸先・戸尻のゴム
+    g_ = [(-w + 0.045, y0 + 0.16), (w - 0.045, y0 + 0.16), (w - 0.045, y1 - 0.09), (-w + 0.045, y1 - 0.09)]
+    for (xa, ya), (xb, yb) in zip(g_, g_[1:] + g_[:1]): b.box('LRT_Plain', ((xa + xb) / 2, (ya + yb) / 2, k * 0.0185), (abs(xb - xa) + 0.012, abs(yb - ya) + 0.012, 0.005), '#0a0b0c', skip='-z' if k > 0 else '+z')   # ガラスの縁ゴム
     for y in (y0, y1): b.box('LRT_Gloss', (0, y, 0), (2 * w, 0.014, 0.036), K)
     # 合わせ目の黄色い縦の手すり（実車で外からいちばん目立つ部品）
     x = -h * (w - 0.095)
@@ -148,6 +154,15 @@ def bogie(b, x):
             b.cyl('LRT_Plain', (x + w, 0.40, k * 0.86), (x + w, 0.47, k * 0.86), 0.10, seg=8, col='#15171a')
         b.box('LRT_Plain', (x, 0.17, k * 0.80), (1.2, 0.06, 0.09), '#23262a')
         b.tube('LRT_Metal', [(x - 0.5, 0.22, k * 0.95), (x + 0.5, 0.40, k * 0.95)], 0.022, 5, '#6c7277')
+        for w in (-0.9, 0.9):                                        # 軸箱の締結ボルト・防振ゴム・砂まき管
+            for a in range(4): b.cyl('LRT_Metal', (x + w + math.cos(a * 1.571 + 0.785) * 0.052, 0.30 + math.sin(a * 1.571 + 0.785) * 0.052, k * 0.962), (x + w + math.cos(a * 1.571 + 0.785) * 0.052, 0.30 + math.sin(a * 1.571 + 0.785) * 0.052, k * 0.974), 0.009, seg=5, col='#a4a9ad', caps='1')
+            b.box('LRT_Plain', (x + w * 0.80, 0.415, k * 0.86), (0.13, 0.05, 0.14), '#0d0e0f', bevel=0.012)
+            b.tube('LRT_Metal', [(x + w * 1.05, 0.44, k * 0.74), (x + w * 1.24, 0.30, k * 0.76), (x + w * 1.30, 0.10, k * 0.72)], 0.015, 6, '#5d5a55')
+        for w in (-0.20, 0.20):                                       # コイルばね
+            b.tube('LRT_Metal', [(x + w + math.cos(t * 0.9) * 0.052, 0.34 + t * 0.0058, k * 0.955 + math.sin(t * 0.9) * 0.030) for t in range(25)], 0.0085, 4, '#8a5a24', caps='', smooth=True)
+        b.cyl('LRT_Metal', (x - 0.62, 0.33, k * 0.965), (x - 0.30, 0.43, k * 0.965), 0.024, seg=8, col='#a9aeb2'); b.cyl('LRT_Metal', (x - 0.62, 0.33, k * 0.965), (x - 0.47, 0.377, k * 0.965), 0.033, seg=8, col='#2d3135')
+        b.tube('LRT_Plain', [(x - 0.95, 0.44, k * 0.80), (x - 0.4, 0.48, k * 0.82), (x + 0.3, 0.45, k * 0.80), (x + 0.95, 0.46, k * 0.80)], 0.012, 5, '#0c0d0e', caps='')
+        b.box('LRT_Metal', (x + 0.58, 0.34, k * 0.955), (0.10, 0.13, 0.05), '#4e5357', bevel=0.012)
     b.box('LRT_Plain', (x, 0.32, 0), (0.5, 0.2, 1.5), '#1c1e21')
 
 
@@ -175,35 +190,84 @@ def cap_roof(b, S, x1):
 
 
 def louver(b, x, y, z, L, h, k, n=5, col='#0a0b0c'):
+    """枠つきの羽板。羽は外へ下げて傾ける"""
     for i in range(n):
-        b.box('LRT_Plain', (x, y + h * (i + 0.5) / n, z), (L, h / n * 0.45, 0.014), col, skip='-z' if k > 0 else '+z')
+        b.box('LRT_Plain', (x, y + h * (i + 0.5) / n, z), (L, h / n * 0.62, 0.007), col, rot=rotX(-0.55 * k))
+    f = '#1b1e21'
+    for e in (-1, 1): b.box('LRT_Plain', (x + e * (L / 2 + 0.006), y + h / 2, z), (0.012, h + 0.024, 0.018), f, skip='-z' if k > 0 else '+z')
+    for e in (0, 1): b.box('LRT_Plain', (x, y + h * e + (0.006 if e else -0.006), z), (L, 0.012, 0.018), f, skip='-z' if k > 0 else '+z')
+
+
+def bolts(b, P, d, r=0.009, col='#8f9498'):
+    """六角ボルトの頭。d=向き"""
+    d = Vector(d)
+    for p in P: b.cyl('LRT_Metal', p, Vector(p) + d * 0.007, r, seg=6, col=col, caps='1', smooth=False)
+
+
+def insulator(b, x, y, z, h=0.13, r=0.046, col='#7a4a33', n=4):
+    """ひだ付きの磁器がいし：上下は亜鉛めっきの金具"""
+    p = [(r * 0.55, 0.0), (r * 0.55, 0.012)]
+    for i in range(n):
+        a = 0.012 + (h - 0.030) * i / n; c = (h - 0.030) / n
+        p += [(r * 0.62, a + c * 0.10), (r, a + c * 0.34), (r * 0.94, a + c * 0.50), (r * 0.58, a + c * 0.90)]
+    b.lathe('LRT_Gloss', p + [(r * 0.55, h - 0.018)], 14, col, Matrix.Translation((x, y, z)))
+    b.cyl('LRT_Metal', (x, y - 0.004, z), (x, y + 0.012, z), r * 0.86, seg=10, col='#8d9296'); b.cyl('LRT_Metal', (x, y + h - 0.018, z), (x, y + h, z), r * 0.70, seg=10, col='#8d9296')
+
+
+def conduit(b, P, r=0.017, col='#565b5f'):
+    """電線管：両端の継手と、一定間隔の押さえ金具"""
+    b.tube('LRT_Metal', P, r, 8, col, caps='')
+    for p, q in ((P[0], P[1]), (P[-1], P[-2])):
+        d = (Vector(q) - Vector(p)).normalized(); b.cyl('LRT_Metal', p, Vector(p) + d * 0.045, r * 1.45, seg=8, col='#7d8286')
+    for p, q in zip(P, P[1:]):
+        n = int((Vector(q) - Vector(p)).length / 0.6)
+        for i in range(n):
+            c = Vector(p).lerp(Vector(q), (i + 0.5) / n); b.box('LRT_Metal', (c.x, c.y - r * 0.2, c.z), (0.026, r * 2.2, r * 4.4), '#777c80')
 
 
 def hvac(b, x, L, w=1.52, h=0.24):
-    y = 3.50
-    b.box('LRT_Plain', (x, y + h / 2, 0), (L, h, w), '#8f9599', bevel=0.05, skip='-y')
-    b.box('LRT_Plain', (x, y + h + 0.006, 0), (L * 0.94, 0.012, w * 0.90), '#a4aaae', bevel=0.004, skip='-y')
+    """屋根上の冷房装置：角の丸い筐体、側面の羽板、保護網つきの送風機2基"""
+    y = 3.50; W, W2, D = '#8b8f91', '#9a9e9f', '#0e0f10'
+    b.box('LRT_Plain', (x, y + h / 2, 0), (L, h, w), W, bevel=0.05, skip='-y')
+    for i in (-1, 1): b.box('LRT_Plain', (x + i * L * 0.235, y + h + 0.004, 0), (L * 0.455, 0.012, w * 0.90), W2, bevel=0.004, skip='-y')     # 上面は2枚の点検ふた
+    b.box('LRT_Plain', (x, y + h + 0.001, 0), (0.014, 0.004, w * 0.90), D, skip='-y')
+    bolts(b, [(x + i * L * 0.235 + e * L * 0.215, y + h + 0.010, t * w * 0.42) for i in (-1, 1) for e in (-1, 1) for t in (-1, 0, 1)], (0, 1, 0), 0.011)
     for i in range(2):
-        cx = x + (i - 0.5) * L * 0.46
-        b.cyl('LRT_Plain', (cx, y + h, 0), (cx, y + h + 0.045, 0), 0.36, 0.33, 20, '#6c7175', caps='')
-        b.cyl('LRT_Plain', (cx, y + h + 0.012, 0), (cx, y + h + 0.016, 0), 0.33, seg=20, col='#141618', caps='1')
-        for a in range(5):
-            b.box('LRT_Metal', (cx, y + h + 0.030, 0), (0.60, 0.006, 0.055), '#3a3e42', rot=rotY(a * math.pi / 5) @ rotX(0.4), skip='-y')
-        for r in (0.13, 0.24):
-            ring = [(cx + math.cos(t) * r, y + h + 0.046, math.sin(t) * r) for t in (i2 * math.pi / 6 for i2 in range(13))]
-            b.tube('LRT_Metal', ring, 0.006, 3, '#8c9195', caps='', smooth=False)
+        cx = x + (i - 0.5) * L * 0.46; t0 = y + h
+        b.lathe('LRT_Plain', [(0.395, 0.008), (0.385, 0.030), (0.360, 0.052), (0.345, 0.050), (0.335, 0.020)], 28, '#5b6063', Matrix.Translation((cx, t0, 0)))
+        b.cyl('LRT_Plain', (cx, t0 + 0.012, 0), (cx, t0 + 0.0125, 0), 0.340, seg=28, col=D, caps='1')
+        for a in range(7):                                            # 羽根
+            t = a * 2 * math.pi / 7; b.box('LRT_Plain', (cx + math.cos(t) * 0.19, t0 + 0.026, -math.sin(t) * 0.19), (0.25, 0.004, 0.105), '#33373a', rot=rotY(t) @ rotX(0.42))
+        b.cyl('LRT_Metal', (cx, t0 + 0.014, 0), (cx, t0 + 0.046, 0), 0.060, 0.050, 14, '#70757a')
+        for r in (0.105, 0.165, 0.225, 0.285, 0.340):                 # 保護網
+            b.tube('LRT_Metal', [(cx + math.cos(q) * r, t0 + 0.057, math.sin(q) * r) for q in (j * math.pi / 10 for j in range(21))], 0.0048, 4, '#9da2a5', caps='', smooth=False)
+        for a in range(8):
+            t = a * math.pi / 4 + 0.2; b.cyl('LRT_Metal', (cx + math.cos(t) * 0.05, t0 + 0.053, math.sin(t) * 0.05), (cx + math.cos(t) * 0.352, t0 + 0.053, math.sin(t) * 0.352), 0.0048, seg=4, col='#9da2a5', caps='')
     for k in (1, -1):
-        louver(b, x, y + 0.03, k * (w / 2 + 0.004), L * 0.86, h - 0.08, k, 5, '#54595d')
+        z = k * (w / 2 + 0.003)
+        for i in (-1, 1):
+            b.box('LRT_Plain', (x + i * L * 0.225, y + h * 0.48, z), (L * 0.40, h * 0.58, 0.004), '#16181a', skip='-z' if k > 0 else '+z')
+            louver(b, x + i * L * 0.225, y + h * 0.21, k * (w / 2 + 0.010), L * 0.40, h * 0.54, k, 6, '#6d7275')
+        bolts(b, [(x + e * L * 0.465, y + h * t, z) for e in (-1, 1) for t in (0.3, 0.7)], (0, 0, k), 0.010)
+        for e in (-1, 1): b.tube('LRT_Metal', [(x + e * L * 0.44, y + h - 0.015, k * w * 0.485), (x + e * L * 0.44, y + h + 0.045, k * w * 0.470), (x + e * L * 0.40, y + h + 0.045, k * w * 0.470), (x + e * L * 0.40, y + h - 0.015, k * w * 0.485)], 0.007, 5, '#9a9fa2', caps='')   # つり手
 
 
 def case(b, x, L, w, h, col='#24272a', z=0, ribs=3):
+    """制御機器の箱：合わせ目のあるふた、蝶番、放熱フィン、警告札"""
     y = 3.50
-    b.box('LRT_Plain', (x, y + 0.02 + h / 2, z), (L, h, w), col, bevel=0.025, skip='-y')
-    for i in range(ribs):
-        b.box('LRT_Plain', (x + (i - (ribs - 1) / 2) * L / max(1, ribs), y + 0.02 + h + 0.008, z), (0.04, 0.02, w * 0.92), '#3a3e42', skip='-y')
+    b.box('LRT_Plain', (x, y + 0.02 + h * 0.42, z), (L, h * 0.84, w), col, bevel=0.018, skip='-y')
+    b.box('LRT_Plain', (x, y + 0.02 + h * 0.845, z), (L - 0.03, 0.010, w - 0.03), '#060707', skip='-y')
+    b.box('LRT_Plain', (x, y + 0.02 + h * 0.93, z), (L + 0.012, h * 0.15, w + 0.012), col, bevel=0.012)
+    n = max(5, round(L / 0.055))
+    for i in range(n):                                                # ふたの上の放熱フィン
+        b.box('LRT_Metal', (x + (i - (n - 1) / 2) * (L * 0.86) / n, y + 0.02 + h + 0.013, z), (0.010, 0.030, w * 0.62), '#3d4145', skip='-y')
+    for e in (-1, 1): b.box('LRT_Plain', (x, y + 0.02 + h + 0.006, z + e * w * 0.40), (L * 0.88, 0.014, 0.03), '#33373b', skip='-y')
+    bolts(b, [(x + e * (L / 2 - 0.035), y + 0.02 + h * 1.005, z + t * (w / 2 - 0.035)) for e in (-1, 1) for t in (-1, 1)], (0, 1, 0), 0.010)
     for k in (1, -1):
         for e in (1, -1):
-            b.box('LRT_Metal', (x + e * L * 0.38, y + h * 0.55, z + k * (w / 2 + 0.008)), (0.05, 0.06, 0.016), '#7b8085')
+            b.box('LRT_Metal', (x + e * L * 0.36, y + h * 0.80, z + k * (w / 2 + 0.010)), (0.045, 0.075, 0.018), '#8b9094', bevel=0.004)      # 掛け金
+            b.box('LRT_Metal', (x + e * L * 0.36, y + 0.030, z + k * (w / 2 + 0.030)), (0.06, 0.020, 0.07), '#5f6468', skip='-y')              # 取付脚
+        b.box('LRT_Plain', (x, y + h * 0.48, z + k * (w / 2 + 0.002)), (0.12, 0.075, 0.003), '#d8b21c', skip='-z' if k > 0 else '+z')
 
 
 def rails(b, x0, x1, yo=0.0):
@@ -217,9 +281,10 @@ def rails(b, x0, x1, yo=0.0):
 
 
 def cables(b, x0, x1, z, n=3):
+    """電線管の束"""
     for i in range(n):
-        q = z + i * 0.05
-        b.tube('LRT_Plain', [(x0, 3.53, q), (x0 + (x1 - x0) * 0.35, 3.535, q + 0.02), (x0 + (x1 - x0) * 0.7, 3.53, q - 0.01), (x1, 3.53, q)], 0.016, 5, '#0f1012', caps='')
+        q = z + i * 0.055; r = (0.018, 0.014, 0.016)[i % 3]
+        conduit(b, [(x0, 3.535, q), (x0 + (x1 - x0) * 0.46, 3.535, q), (x0 + (x1 - x0) * 0.54, 3.535, q + 0.018), (x1, 3.535, q + 0.018)], r, ('#565b5f', '#2b2e31', '#6d6a62')[i % 3])
 
 
 def end_wall(b, S, x, s):
@@ -280,7 +345,7 @@ def build_end():
         def pick(x, y, z, q, v):
             if any(inside(d, q, v) for d in dr) or wheel(x, y): return None
             if any(inside(w, q, v) for w in wq) or inside(tear, q, v) or in_ws(q, v): return ('LRT_Glass', '#ffffff')
-            if any(inside(w, q, v) for w in rq): return ('LRT_Plain', '#4a4e52')
+            if any(inside(w, q, v) for w in rq): return ('LRT_Plain', '#17191b')
             if x > XS and abs(z) < interp(MASK, y):
                 return ('LRT_Gloss', '#050607' if y < 0.6 and abs(z) < 0.71 and y < lut([(0, 0.60), (0.35, 0.60), (0.60, 0.585), (0.70, 0.40), (0.72, 0.30)], abs(z))[0] else BLACK)
             if inside(tout, q, v) or x < SEAM + 0.06 and 0.97 < y < 3.09 and x > 1.5: return ('LRT_Gloss', '#060708')
@@ -307,7 +372,11 @@ def build_end():
         for i in range(6): b.box('LRT_Plain', p - n * 0.012 + q @ Vector((0, -0.055 + i * 0.022, 0)), (0.085, 0.008, 0.006), '#15171a', rot=q)
 
         # 継ぎ目：前頭部の縦割り、裾の点検ふた、胴の割り線
-        ln = lambda P, w, c, off=0.0025: S.ribbon(b, 'LRT_Gloss', P, w, c, k, off)
+        def ln(P, w, c, off=0.0025):                                  # 暗い溝＋上側の面取りに当たる光
+            S.ribbon(b, 'LRT_Plain', P, w * 0.8, c, k, off)
+            if c != '#c9ccca': S.ribbon(b, 'LRT_Gloss', [(q + w * 0.55, v - w * 0.55) for q, v in P], 0.0028, '#6a6f73', k, off + 0.0004)
+        for xa in (0.17, 1.53): ln([S.fx(xa, y) for y in (2.80, 2.95, 3.1, 3.25, 3.36)], 0.007, '#050607')
+        ln([S.fx(x, 1.165) for x in (REAR + 0.02, -4.2)] if k < 0 else [S.fx(x, 1.165) for x in (-2.60, -1.9, -1.2, -0.5, 0.15)], 0.006, '#050607')
         ln([(SEAM - S.x0, S.yv(y)) for y in [0.24 + (3.44 - 0.24) * i / 16 for i in range(17)]], 0.012, '#07080a')
         ln([S.fx(x, y) for x, y in smooth_curve([(3.05, 1.075), (3.5, 0.985), (4.0, 0.955), (4.45, 0.95)], 4)], 0.010, '#b98a00')
         ln([S.fz(z, 0.955) for z in (0.85, 0.7, 0.5, 0.25, 0.0)], 0.010, '#000000')
@@ -329,25 +398,47 @@ def build_end():
 
         # 前照灯・尾灯：前面窓の下隅に「し」の字に並ぶ LED
         arm = [(0.742, 1.78), (0.744, 1.725), (0.742, 1.67), (0.735, 1.615), (0.722, 1.562), (0.700, 1.514), (0.668, 1.474), (0.628, 1.444), (0.582, 1.424), (0.534, 1.412)]
+        # 暗い受け皿に沈んだLED：外周の縁 → 皿 → 反射鏡 → 発光部 → 透明カバー
+        path = [S.fz(z, y) for z, y in arm]
+        ext = [S.fz(0.741, 1.822)] + path + [S.fz(0.488, 1.404)]
+        S.ribbon(hl, 'LRT_Gloss', ext, 0.092, '#1d2023', k, 0.0035); S.ribbon(hl, 'LRT_Plain', ext, 0.070, '#050606', k, 0.0050)
         for i, (z, y) in enumerate(arm):
             q, v = S.fz(z, y)
             P, n = S.at(q, v, k, 0.004)
             Q = S.at(*S.fz(*arm[min(i + 1, len(arm) - 1)]), k, 0.004)[0] - S.at(*S.fz(*arm[max(i - 1, 0)]), k, 0.004)[0]
-            Q.normalize(); W = n.cross(Q); R = Matrix((Q, W, n)).transposed()
-            hl.box('LRT_Plain', P, (0.046, 0.052, 0.006), '#101214', rot=R, skip='-z')
-            hl.box('LRT_Head', P + n * 0.004, (0.026, 0.040, 0.004), '#ffffff', rot=R, skip='-z')
+            Q.normalize(); W = n.cross(Q); M = Matrix((Q, W, n)).transposed()
+            ro = [P + M @ Vector((a * 0.021, c * 0.027, 0.014)) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            ri = [P + M @ Vector((a * 0.012, c * 0.017, 0.003)) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            for j in range(4):                                        # 四角い反射鏡（内向きのすり鉢）
+                j2 = (j + 1) % 4; hl.quad('LRT_Metal', [ro[j], ro[j2], ri[j2], ri[j]], '#c3c8cc', two=True)
+                eo = [P + M @ Vector((a * 0.0245, c * 0.0305, 0.004)) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                hl.quad('LRT_Plain', [eo[j], eo[j2], ro[j2], ro[j]], '#0d0e10', two=True)
+            hl.box('LRT_Head', P + n * 0.0045, (0.024, 0.034, 0.003), '#ffffff', rot=M, skip='-z')
+        S.ribbon(hl, 'LRT_Pane', ext, 0.080, '#ffffff', k, 0.0215)      # 透明カバー
+        for e in (0.040, -0.040):
+            o = []
+            for j, (q, v) in enumerate(ext):
+                a, c = ext[max(0, j - 1)], ext[min(len(ext) - 1, j + 1)]; d = math.hypot(c[0] - a[0], c[1] - a[1]); o.append((q - (c[1] - a[1]) / d * e, v + (c[0] - a[0]) / d * e))
+            A_ = [S.at(q, v, k, 0.0215)[0] for q, v in o]; B_ = [S.at(q, v, k, 0.003)[0] for q, v in o]
+            for j in range(len(o) - 1): hl.quad('LRT_Gloss', [A_[j], A_[j + 1], B_[j + 1], B_[j]], '#15171a', two=True)
         for i in range(5):
             z, y = 0.655 - i * 0.042, 1.545 - i * 0.017
-            P, n = S.at(*S.fz(z, y), k, 0.004)
-            hl.cyl('LRT_Tail', P, P + n * 0.005, 0.014, 0.012, 7, '#ffffff', caps='1')
+            P, n = S.at(*S.fz(z, y), k, 0.004); M = Matrix.Translation(P) @ n.to_track_quat('Y', 'Z').to_matrix().to_4x4()
+            hl.lathe('LRT_Plain', [(0.0205, 0.0), (0.0200, 0.010), (0.0160, 0.010), (0.0150, 0.002)], 12, '#0c0d0f', M)
+            hl.lathe('LRT_Tail', [(0.0150, 0.002), (0.0125, 0.0065), (0.0070, 0.0090), (1e-4, 0.0098)], 10, '#ffffff', M)
         P, n = S.at(*S.fz(0.66, 0.80), k, 0.0)                                  # 裾の四角い補助灯
         R = Matrix((Vector((0, 0, -1)), Vector((0, 1, 0)), Vector((1, 0, 0)))).transposed()
         b.box('LRT_Plain', P, (0.12, 0.075, 0.03), '#1e2124', bevel=0.008, rot=n.to_track_quat('Z', 'Y').to_matrix())
         b.box('LRT_Metal', P + n * 0.016, (0.09, 0.05, 0.01), '#a5acb2', rot=n.to_track_quat('Z', 'Y').to_matrix())
         # 肩の小さな黄色い後方確認カメラ
-        c = S.at(*S.fx(1.95, 3.20), k, 0)[0]
-        b.box('LRT_Paint', c + Vector((-0.05, 0.03, k * 0.06)), (0.22, 0.07, 0.16), '#ffffff', bevel=0.028)
-        b.cyl('LRT_Metal', c + Vector((-0.16, 0.03, k * 0.09)), c + Vector((-0.168, 0.03, k * 0.09)), 0.022, seg=8, col='#16212a')
+        c = S.at(*S.fx(1.98, 3.06), k, 0)[0]
+        arm_ = [c + Vector((0.02, 0.0, -k * 0.02)), c + Vector((0.01, 0.035, k * 0.055)), c + Vector((-0.02, 0.048, k * 0.115))]
+        b.tube('LRT_Gloss', arm_, [0.034, 0.026, 0.022], 10, BLACK, flat=(1.0, 1.5))
+        b.cyl('LRT_Plain', c, c + (arm_[1] - arm_[0]).normalized() * 0.022, 0.050, 0.044, 14, '#0a0b0c')                          # 根元のゴム
+        pc = arm_[2] + Vector((-0.02, 0.0, k * 0.018))
+        b.tube('LRT_Paint', [pc + Vector((x, y_, 0)) for x, y_ in ((0.150, -0.006), (0.135, -0.004), (0.095, 0.0), (0.03, 0.002), (-0.06, 0.002), (-0.115, 0.0))], [0.004, 0.018, 0.034, 0.042, 0.041, 0.037], 14, '#ffffff', caps='', flat=(1.0, 0.82))
+        b.tube('LRT_Plain', [pc + Vector((x, 0, 0)) for x in (-0.115, -0.128, -0.124, -0.112)], [0.037, 0.033, 0.026, 0.024], 14, '#08090a', caps='1', flat=(1.0, 0.82))
+        for dy, r in ((0.010, 0.0125), (-0.013, 0.008)): b.lathe('LRT_Gloss', [(r * 1.25, 0.0), (r * 1.2, 0.006), (r, 0.004), (1e-4, 0.0075)], 12, '#142430', Matrix.Translation(pc + Vector((-0.112, dy, 0))) @ Matrix.Rotation(math.pi / 2, 4, 'Z'))
 
     # 裾のくぼみの縁、底、屋根
     top = [S.pos(q, S.v1) for q, _ in S.top if q > SEAM - S.x0 - 0.5]
@@ -383,6 +474,10 @@ def build_end():
     b.cyl('LRT_Plain', (0.45, 3.52, 0.62), (0.45, 3.80, 0.62), 0.055, seg=12, col='#b9bec2')          # アンテナ
     b.cyl('LRT_Plain', (0.45, 3.80, 0.62), (0.45, 3.82, 0.62), 0.07, seg=12, col='#8b9094')
     cables(b, -2.3, 0.3, -0.72); cables(b, -2.3, 0.3, 0.62, 2)
+    for x in (-2.18, -0.52): insulator(b, x, 3.515, -0.50, 0.15, 0.042)
+    b.tube('LRT_Metal', [(-2.18, 3.672, -0.50), (-1.9, 3.69, -0.52), (-0.8, 3.69, -0.52), (-0.52, 3.672, -0.50)], 0.010, 6, '#8a5a3a', caps='')          # 高圧母線
+    insulator(b, 0.42, 3.515, -0.46, 0.21, 0.050, '#8d9194', 6); b.cyl('LRT_Metal', (0.42, 3.725, -0.46), (0.42, 3.75, -0.46), 0.022, seg=8, col='#a5aaae')      # 避雷器
+    b.tube('LRT_Metal', [(0.42, 3.742, -0.46), (0.25, 3.80, -0.47), (-0.2, 3.76, -0.49), (-0.52, 3.68, -0.50)], 0.007, 5, '#8a5a3a', caps='')
     cab_common(b, S)
     c1, c2 = MB(), MB()
     cab(c1, S); cab_low(c2)
@@ -418,17 +513,28 @@ def dest_front(b, S):
 
 
 def wipers(b, S):
-    """中央下を軸に、斜めに寝た2本腕の大型ワイパー"""
+    """中央下を軸に、斜めに寝た2本腕の大型ワイパー。ばね・継手・ゴムの刃まで作る"""
     G = lambda z, y, o: S.at(*S.fz(abs(z), y), 1 if z >= 0 else -1, o)[0]
-    a = G(0.10, 1.27, 0.03)
-    n = S.at(*S.fz(0.1, 1.27), 1)[1]
-    b.cyl('LRT_Plain', G(0.10, 1.27, 0.0), G(0.10, 1.27, 0.05), 0.045, 0.035, 12, '#101113')
-    b.cyl('LRT_Plain', G(0.02, 1.25, 0.0), G(0.02, 1.25, 0.045), 0.035, 0.03, 12, '#101113')
-    for z0, y0, z1, y1, r in ((0.10, 1.27, -0.40, 1.95, 0.016), (0.02, 1.25, -0.46, 1.90, 0.011)):
-        b.tube('LRT_Plain', [G(z0 + (z1 - z0) * t, y0 + (y1 - y0) * t, 0.05 + 0.02 * math.sin(math.pi * t)) for t in (0, 0.25, 0.5, 0.75, 1)], [r, r, r * 0.9, r * 0.8, r * 0.7], 6, '#0b0c0d')
+    N = lambda z, y: S.at(*S.fz(abs(z), y), 1 if z >= 0 else -1)[1]
+    for z, y, r in ((0.10, 1.27, 0.045), (0.02, 1.25, 0.035)):            # 軸の台座と袋ナット
+        P, n = G(z, y, 0.0), N(z, y)
+        b.cyl('LRT_Plain', P, P + n * 0.018, r * 1.35, r * 1.25, 16, '#0c0d0e'); b.cyl('LRT_Plain', P + n * 0.018, P + n * 0.050, r, r * 0.8, 14, '#131517')
+        b.cyl('LRT_Metal', P + n * 0.050, P + n * 0.062, r * 0.42, seg=6, col='#8b9094', smooth=False); b.ball('LRT_Metal', P + n * 0.062, r * 0.34, '#8b9094', 8, 4)
+    line = lambda z0, y0, z1, y1, T, o: [G(z0 + (z1 - z0) * t, y0 + (y1 - y0) * t, o + 0.02 * math.sin(math.pi * t)) for t in T]
+    T = (0, 0.25, 0.5, 0.75, 1)
+    b.tube('LRT_Plain', line(0.10, 1.27, -0.40, 1.95, T, 0.050), [0.017, 0.016, 0.0145, 0.013, 0.012], 8, '#101214', flat=(0.65, 1.3))
+    b.tube('LRT_Plain', line(0.02, 1.25, -0.46, 1.90, T, 0.050), [0.010, 0.010, 0.009, 0.009, 0.008], 6, '#101214')
+    b.tube('LRT_Metal', line(0.055, 1.33, -0.115, 1.562, [i / 10 for i in range(11)], 0.066), 0.0075, 6, '#8d9296')                       # 押さえばね
+    b.tube('LRT_Plain', [G(0.06, 1.24, 0.012), G(0.05, 1.34, 0.045), G(-0.22, 1.72, 0.062), G(-0.40, 1.94, 0.050)], 0.0045, 5, '#0a0b0c', caps='')   # 洗浄液の管
     z0, y0, z1, y1 = -0.02, 1.50, -0.62, 2.36
-    b.tube('LRT_Plain', [G(z0 + (z1 - z0) * t / 8, y0 + (y1 - y0) * t / 8, 0.022) for t in range(9)], 0.011, 4, '#08090a', flat=(1.0, 2.0))
-    b.box('LRT_Plain', G(-0.43, 1.925, 0.05), (0.05, 0.05, 0.09), '#0c0d0e', bevel=0.012)
+    at = lambda t, o: G(z0 + (z1 - z0) * t, y0 + (y1 - y0) * t, o)
+    b.tube('LRT_Metal', [at(t / 10, 0.032) for t in range(11)], 0.0065, 5, '#24272a', flat=(1.5, 0.7))                                  # 刃を支える背骨
+    b.tube('LRT_Plain', [at(t / 14, 0.013) for t in range(15)], 0.0085, 4, '#050606', flat=(0.55, 1.6))                                 # ゴムの刃
+    for t0, t1 in ((0.08, 0.40), (0.60, 0.92)):                            # 爪のついた2段の枠
+        m = (t0 + t1) / 2; b.tube('LRT_Plain', [at(t0, 0.028), at(m, 0.052), at(t1, 0.028)], 0.0065, 5, '#141618')
+        for t in (t0, t1): b.box('LRT_Metal', at(t, 0.024), (0.016, 0.022, 0.026), '#2e3235', bevel=0.004)
+    b.tube('LRT_Plain', [at(0.24, 0.054), at(0.50, 0.066), at(0.76, 0.054)], 0.008, 6, '#141618')
+    b.box('LRT_Plain', G(-0.43, 1.925, 0.062), (0.045, 0.05, 0.085), '#0c0d0e', bevel=0.012); b.cyl('LRT_Metal', G(-0.40, 1.95, 0.05), G(-0.46, 1.90, 0.05), 0.007, seg=6, col='#8d9296')
 
 
 # ---------------------------------------------------------------- 運転台（実車の写真に合わせる）
@@ -589,6 +695,9 @@ def cab(b, S):
     b.box('LRT_Plain', (2.42, 1.425, -0.92), (0.70, 0.04, 0.40), WH, bevel=0.012)
     b.box('LRT_Plain', (2.42, 1.448, -0.92), (0.42, 0.010, 0.16), '#1b1d20', bevel=0.004)
     b.box('LRT_Metal', (2.42, 1.455, -0.92), (0.34, 0.006, 0.030), '#090a0b')
+    for i in range(10):                                               # EB・B4〜B1・N・P1〜P4 の刻みと色札
+        x = 2.42 + (i - 5) * 0.034 * (1 if i else 1.06); c = '#d4201a' if i == 0 else '#e8a21a' if i < 5 else '#e9edef' if i == 5 else '#2fa86a'
+        b.box('LRT_Plain', (4.84 - x, 1.4545, -0.888), (0.006, 0.003, 0.018), '#e9edef', skip='-y'); b.box('LRT_Plain', (4.84 - x, 1.4545, -0.868), (0.022, 0.003, 0.014), c, skip='-y')
     b.box('LRT_Plain', (2.62, 1.455, -0.78), (0.07, 0.03, 0.05), '#1b1d20', bevel=0.006)              # 逆転器
     b.tube('LRT_Plain', [(2.62, 1.47, -0.78), (2.68, 1.50, -0.76)], [0.010, 0.013], 6, '#0c0d0e')
     # 右の白い机・受話器・黄色いボタン
@@ -622,29 +731,44 @@ def lever():
 def panto():
     """シングルアームパンタグラフ：すり板の上面が架線(5.03m)に触れる。台車の真上に置く"""
     p = MB()
-    G, H, X = '#2d3135', '#4d5359', BG
+    G, H, X = '#34383c', '#565c61', BG
     for z in (-0.42, 0.42):
         p.box('LRT_Metal', (X, 3.70, z), (1.30, 0.045, 0.055), G, bevel=0.01)
         for x in (-0.5, 0.5):
-            p.lathe('LRT_Gloss', [(0.03, 0), (0.055, 0.02), (0.033, 0.04), (0.055, 0.06), (0.033, 0.08), (0.055, 0.10), (0.03, 0.125)], 10, '#7d8488', Matrix.Translation((X + x, 3.55, z)))
+            insulator(p, X + x, 3.545, z, 0.135, 0.056)
+            bolts(p, [(X + x + e, 3.7225, z) for e in (-0.035, 0.035)], (0, 1, 0), 0.009)
     for x in (-0.55, 0.55): p.box('LRT_Metal', (X + x, 3.70, 0), (0.055, 0.045, 0.86), G, bevel=0.01)
     P = lambda x, y, z=0: Vector((X + x, y, z))
     knee, head = P(0.86, 4.30), P(-0.02, 4.90)
-    p.cyl('LRT_Metal', P(-0.42, 3.77, -0.26), P(-0.42, 3.77, 0.26), 0.05, seg=10, col=H)
-    p.tube('LRT_Metal', [P(-0.42, 3.77), P(0.2, 4.03), knee], [0.052, 0.046, 0.036], 8, H)
-    p.tube('LRT_Metal', [P(-0.10, 3.73, 0.09), knee + Vector((0.09, -0.09, 0.05))], 0.014, 6, G)
-    p.cyl('LRT_Metal', knee + Vector((0, 0, -0.15)), knee + Vector((0, 0, 0.15)), 0.045, seg=10, col=G)
+    p.cyl('LRT_Metal', P(-0.42, 3.77, -0.26), P(-0.42, 3.77, 0.26), 0.050, seg=14, col=H)
+    for z in (-0.27, 0.27): p.box('LRT_Metal', P(-0.42, 3.755, z), (0.13, 0.11, 0.035), G, bevel=0.014); bolts(p, [P(-0.42 + e, 3.77, z + (0.018 if z > 0 else -0.018)) for e in (-0.04, 0.04)], (0, 0, 1 if z > 0 else -1), 0.010)
+    p.tube('LRT_Metal', [P(-0.42, 3.77), P(0.2, 4.03), knee], [0.052, 0.046, 0.036], 12, H)
+    for t in (0.16, 0.90):                                            # 管の締め輪
+        c = P(-0.42, 3.77).lerp(knee, t); d = (knee - P(-0.42, 3.77)).normalized(); p.cyl('LRT_Metal', c - d * 0.022, c + d * 0.022, 0.060 - t * 0.014, seg=12, col='#7d8388')
+    p.tube('LRT_Metal', [P(-0.10, 3.73, 0.09), knee + Vector((0.09, -0.09, 0.05))], 0.014, 8, G)                        # つりあい棒
+    for q in (P(-0.10, 3.73, 0.09), knee + Vector((0.09, -0.09, 0.05))): p.ball('LRT_Metal', q, 0.024, '#8a8f93', 8, 5)
+    p.cyl('LRT_Metal', knee + Vector((0, 0, -0.15)), knee + Vector((0, 0, 0.15)), 0.045, seg=14, col=G)
     for k in (1, -1):                                                 # 上枠はハの字の2本
-        p.tube('LRT_Metal', [knee + Vector((0, 0, k * 0.12)), head + Vector((0, -0.03, k * 0.34))], [0.024, 0.018], 7, H)
-    p.tube('LRT_Metal', [knee + Vector((0.05, 0.05, 0)), head + Vector((0.02, -0.06, 0))], 0.009, 5, G)
-    p.cyl('LRT_Metal', head + Vector((0, -0.03, -0.44)), head + Vector((0, -0.03, 0.44)), 0.016, seg=7, col=G)
-    for z in (-0.42, 0.42): p.tube('LRT_Metal', [head + Vector((-0.17, 0.06, z)), head + Vector((0, -0.03, z)), head + Vector((0.17, 0.06, z))], 0.012, 6, G)
+        p.tube('LRT_Metal', [knee + Vector((0, 0, k * 0.12)), head + Vector((0, -0.03, k * 0.34))], [0.024, 0.018], 9, H)
+        p.cyl('LRT_Metal', knee + Vector((0, 0, k * 0.15)), knee + Vector((0, 0, k * 0.168)), 0.030, seg=6, col='#8f9498', smooth=False)
+        a, c = knee + Vector((0, 0, k * 0.12)), head + Vector((0, -0.03, k * 0.34))
+        p.tube('LRT_Plain', [a + Vector((0.02, 0.05, 0)), a.lerp(c, 0.10) + Vector((0.05, 0.055, 0)), a.lerp(c, 0.22) + Vector((0.01, 0.026, 0))], 0.0075, 5, '#9c5a33', caps='')     # 関節をまたぐ編組線
+    a, c = knee.lerp(head, 0.45), 0.12 + 0.22 * 0.45; p.cyl('LRT_Metal', a + Vector((0, -0.0135, -c)), a + Vector((0, -0.0135, c)), 0.011, seg=7, col=G)           # 横つなぎ
+    p.tube('LRT_Metal', [knee + Vector((0.05, 0.05, 0)), head + Vector((0.02, -0.06, 0))], 0.009, 6, G)
+    p.cyl('LRT_Metal', head + Vector((0, -0.03, -0.44)), head + Vector((0, -0.03, 0.44)), 0.016, seg=9, col=G)
+    for z in (-0.42, 0.42):
+        p.tube('LRT_Metal', [head + Vector((-0.17, 0.06, z)), head + Vector((-0.06, -0.02, z)), head + Vector((0, -0.03, z)), head + Vector((0.06, -0.02, z)), head + Vector((0.17, 0.06, z))], 0.012, 7, G)
+        for e in (-1, 1): p.tube('LRT_Metal', [head + Vector((e * 0.17 + math.cos(t * 1.3) * 0.015, 0.030 + t * 0.0030, z + math.sin(t * 1.3) * 0.015)) for t in range(16)], 0.0038, 4, '#a3a8ab', caps='')     # 舟体を支えるばね
     for dx in (-0.17, 0.17):
-        L = [(-0.84, -0.20), (-0.79, -0.09), (-0.70, -0.02), (-0.58, 0.0), (0.58, 0.0), (0.70, -0.02), (0.79, -0.09), (0.84, -0.20)]
-        p.tube('LRT_Metal', [(head.x + dx, 4.985 + y, z) for z, y in L], 0.017, 6, '#8d9499')
-        p.box('LRT_Plain', (head.x + dx, 5.008, 0), (0.042, 0.028, 1.10), '#17181a')
-    p.tube('LRT_Plain', [P(-0.30, 3.76, 0.30), P(0.05, 3.80, 0.33), P(0.30, 3.76, 0.30)], 0.05, 8, '#1b1d20')     # 上げばね
-    p.box('LRT_Metal', P(-0.30, 3.76, -0.30), (0.30, 0.09, 0.11), '#6d7479', bevel=0.02)
+        L = [(-0.90, -0.27), (-0.86, -0.17), (-0.79, -0.08), (-0.70, -0.022), (-0.58, 0.0), (0.58, 0.0), (0.70, -0.022), (0.79, -0.08), (0.86, -0.17), (0.90, -0.27)]
+        p.tube('LRT_Metal', [(head.x + dx, 4.985 + y, z) for z, y in L], [0.012, 0.014] + [0.017] * 6 + [0.014, 0.012], 8, '#9a9fa3')     # ホーン
+        p.box('LRT_Metal', (head.x + dx, 4.988, 0), (0.050, 0.014, 1.12), '#a9aeb1', bevel=0.003)                                       # 舟体のアルミ
+        for i in range(4): p.box('LRT_Plain', (head.x + dx, 5.010, (i - 1.5) * 0.274), (0.036, 0.030, 0.270), '#1b1b1d' if i % 2 else '#222224', bevel=0.004, skip='-y')   # 4つに分かれた炭素すり板
+        for e in (-1, 1): p.box('LRT_Metal', (head.x + dx, 5.004, e * 0.560), (0.038, 0.020, 0.022), '#a3a8ab', bevel=0.004)
+    p.tube('LRT_Metal', [P(-0.33 + t * 0.0105, 3.785 + math.cos(t * 1.15) * 0.034, 0.30 + math.sin(t * 1.15) * 0.034) for t in range(60)], 0.0070, 4, '#6a7075', caps='')     # 上げばね
+    p.cyl('LRT_Metal', P(-0.36, 3.785, 0.30), P(0.34, 3.785, 0.30), 0.012, seg=7, col='#8d9296')
+    p.box('LRT_Metal', P(-0.30, 3.76, -0.30), (0.30, 0.09, 0.11), '#6d7479', bevel=0.02); p.cyl('LRT_Metal', P(-0.15, 3.76, -0.30), P(0.10, 3.77, -0.30), 0.016, seg=8, col='#b3b8bb')
+    p.tube('LRT_Plain', [P(-0.50, 3.72, 0.36), P(-0.62, 3.70, 0.44), P(-0.72, 3.60, 0.50), P(-0.78, 3.545, 0.52)], 0.018, 7, '#151618')                                  # 引き込み線
     return p.obj('Pantograph')
 
 
@@ -668,11 +792,14 @@ def build_mid():
         def pick(x, y, z, q, v):
             if inside(dr, q, v) or abs(x) < 1.2 and y < 0.30: return None
             if any(inside(w, q, v) for w in wq): return ('LRT_Glass', '#ffffff')
-            if any(inside(w, q, v) for w in rq): return ('LRT_Plain', '#4a4e52')
+            if any(inside(w, q, v) for w in rq): return ('LRT_Plain', '#17191b')
             return ('LRT_Paint', '#ffffff') if y < 0.545 else ('LRT_Gloss', BLACK)
         S.emit(b, V, F, pick, k)
         side_tools(b, S, k, wins, [d], X0, X1)
-        ln = lambda P, w, c: S.ribbon(b, 'LRT_Gloss', P, w, c, k, 0.0025)
+        def ln(P, w, c):
+            S.ribbon(b, 'LRT_Plain', P, w * 0.8, c, k, 0.0025); S.ribbon(b, 'LRT_Gloss', [(q + w * 0.55, v - w * 0.55) for q, v in P], 0.0028, '#6a6f73', k, 0.0029)
+        for xa in (-3.05, 0.0, 3.05): ln([S.fx(xa, y) for y in (2.80, 2.95, 3.1, 3.25, 3.36)], 0.007, '#050607')
+        ln([S.fx(x, 1.165) for x in sorted((f * -3.98, f * -2.0, 0.0, f * 2.0, f * 3.05))], 0.006, '#050607')
         for xa in (-2.6, -0.45, 1.7): ln([S.fx(x, y) for x, y in ((xa, 0.31), (xa, 0.435), (xa + 0.9, 0.435), (xa + 0.9, 0.31))], 0.009, '#b98a00')
         ln([S.fx(x, 2.80) for x in (X0 + 0.02, -3, -1.5, 0, 1.5, 3, X1 - 0.02)], 0.008, '#25282c')
         for y in (0.86, 1.05): louver(b, -f * 4.25, y, k * 1.327, 0.26, 0.15, k, 5)
@@ -694,6 +821,9 @@ def build_mid():
     hvac(b, -2.95, 2.0); hvac(b, 2.95, 2.0)
     case(b, -1.15, 1.05, 1.30, 0.22); case(b, 0.05, 0.85, 1.05, 0.17, '#303439'); case(b, 1.2, 1.0, 1.30, 0.22)
     cables(b, -4.4, -1.8, -0.74); cables(b, 1.8, 4.4, -0.74); cables(b, -1.6, 1.6, 0.68, 2)
+    for x in (-4.2, -1.82, 1.82, 4.2): insulator(b, x, 3.515, 0.80 if abs(x) < 3 else 0.62, 0.14, 0.040)
+    for e in (-1, 1): b.tube('LRT_Metal', [(e * 4.2, 3.662, 0.62), (e * 3.9, 3.70, 0.79), (e * 2.1, 3.70, 0.81), (e * 1.82, 3.662, 0.80)], 0.010, 6, '#8a5a3a', caps='')
+    b.tube('LRT_Metal', [(-1.82, 3.662, 0.80), (0, 3.71, 0.82), (1.82, 3.662, 0.80)], 0.010, 6, '#8a5a3a', caps='')
     O = [b.obj('MidBody', angle=50)]
     for k, s in ((-1, 'L'), (1, 'R')):
         for h, l in ((-1, 'A'), (1, 'B')):
@@ -712,6 +842,9 @@ def build_bellows():
         return P + [(x, y, -z) for x, y, z in P[::-1]]
     R = [ring(-half_l + 2 * half_l * i / n, 0.0 if i % 2 else 0.055) for i in range(n + 1)]
     b.loft(R, lambda i, j: ('LRT_Plain', '#8d9295' if i % 2 else '#63686b'), closed=True, smooth=False, flip=True)
+    for e in (-1, 1):                                                 # 両端の取付枠
+        A_, B_ = ring(e * half_l, -0.012), ring(e * (half_l - 0.022), -0.012)
+        b.loft([A_, B_] if e < 0 else [B_, A_], lambda i, j: ('LRT_Metal', '#3c4044'), closed=True, smooth=False, flip=True)
     return [b.obj('Bellows')]
 
 
@@ -720,7 +853,7 @@ def main():
     render = 'norender' not in A
     reset()
     if A[0] == 'end':
-        O = build_end(); bake_ao(O, 0.60, 0.50, ground=0.0); export('car_end.glb', O)
+        O = build_end(); bake_ao(O, 0.74, 0.55, ground=0.0); weather(O, 0.10, 0.20, 0.62); export('car_end.glb', O)
         if render:
             stage()
             shot('car_end_front', (11.6, 2.0, -5.2), (1.9, 1.75, 0), 45)
@@ -728,16 +861,20 @@ def main():
             shot('car_end_side', (0.3, 1.8, 12.0), (0.3, 1.75, 0), 38)
             shot('car_end_left', (0.3, 1.8, -12.0), (0.3, 1.75, 0), 38)
             shot('car_end_roof', (6.5, 6.5, 5.0), (-0.5, 3.2, 0), 45)
+            shot('car_end_roof2', (-0.6, 5.4, -3.4), (-1.9, 3.6, 0), 34)
+            shot('car_end_lamp', (5.9, 1.75, 1.75), (4.65, 1.56, 0.62), 60)
+            shot('car_end_bogie', (0.4, 0.75, 3.3), (-1.2, 0.42, 1.0), 42)
             shot('car_end_cab', (1.98, 2.10, 0.0), (22.0, 0.6, 0.0), 19)
     elif A[0] == 'mid':
-        O = build_mid(); bake_ao(O, 0.60, 0.50, ground=0.0); export('car_mid.glb', O)
+        O = build_mid(); bake_ao(O, 0.74, 0.55, ground=0.0); weather(O, 0.10, 0.20, 0.62); export('car_mid.glb', O)
         if render:
             stage()
             shot('car_mid_iso', (6.5, 6.0, 7.5), (0, 2.6, 0), 42)
             shot('car_mid_side', (0, 1.8, 12.5), (0, 1.8, 0), 38)
             shot('car_mid_bogie', (1.2, 0.7, 3.6), (0, 0.5, 1.0), 45)
+            shot('car_mid_roof', (0.2, 5.3, 3.4), (2.0, 3.6, 0), 34)
     else:
-        O = build_bellows(); bake_ao(O, 0.85, 0.12); export('bellows.glb', O)
+        O = build_bellows(); bake_ao(O, 0.92, 0.13); weather(O, 0.45, 0.35, 1.0); export('bellows.glb', O)
         if render:
             stage(); shot('bellows', (2.6, 2.2, 4.6), (0, 1.8, 0), 40)
 

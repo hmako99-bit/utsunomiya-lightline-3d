@@ -13,9 +13,24 @@
 
 - 右のワンハンドルを下げると加速、上げるとブレーキ。
 - R25 などの急カーブは制限速度（15km/h）を守る。超えると ATS が働き減点。
+- 道路を走る区間では、電車は専用の「黄色い矢印」で進み、矢印が出ていないときは停止線の手前で止まる。車の青信号や青矢印は電車には関係ない。専用軌道の区間は、ふつうの赤・黄・青の信号に従う。
+- 赤や矢印なしで進入すると ATS の非常ブレーキがかかり 300 点減点。停止線で待ってから黄矢印で発車すると 50 点加点。
 - 停留場では停止位置に合わせて止め、ドアを開ける。
 - 視点は「追従・運転台・斜め・俯瞰」、時間帯は「雨上がり・昼・夕暮れ・ナイト」。「街を散策」で歩いて回れる。
 - 重いときは「画質」を「標準」か「軽」に切り替える。
+
+## 信号と停留場のしくみ
+
+併用軌道の大きな交差点は、54秒で次の順に変わります。
+
+| 段階 | 車の信号 | 電車の信号 |
+| --- | --- | --- |
+| A | 赤＋青矢印（直進・左折） | 黄矢印（進行） |
+| B | 黄 | 矢印が消える |
+| C | 赤＋青矢印（右折） | 赤（右折車が線路を横切る） |
+| D | 赤（交差する道路が青） | 赤 |
+
+02 東宿郷〜06 宇都宮大学陽東キャンパスと、13〜15 ゆいの杜の停留場は、交差点をはさんで上下のホームが互い違いに並ぶ「千鳥式」です。どちらの向きでも、交差点を渡った先にホームがあります。
 
 ## 手元で動かす
 
@@ -54,7 +69,8 @@ blender --background --factory-startup --python assets/blender/build_train.py --
 blender --background --factory-startup --python assets/blender/build_train.py -- bellows
 blender --background --factory-startup --python assets/blender/build_station.py
 blender --background --factory-startup --python assets/blender/build_props.py -- pole
-blender --background --factory-startup --python assets/blender/build_props.py -- signal
+blender --background --factory-startup --python assets/blender/build_props.py -- signal   # 旧型の信号機（現在は未使用）
+blender --background --factory-startup --python assets/blender/build_signals.py
 blender --background --factory-startup --python assets/blender/build_bridge.py
 blender --background --factory-startup --python assets/blender/build_tree.py
 blender --background --factory-startup --python assets/blender/build_cars.py
@@ -63,6 +79,7 @@ blender --background --factory-startup --python assets/blender/build_streetscape
 ```
 
 - `build_people.py` は歩行者と車内の乗客（`passenger.glb`）を作ります。形の計算に時間がかかるため、途中結果を一時フォルダに保存し、次回から使い回します。
+- `build_signals.py` は信号機（`signals.glb`）を作ります。車用の3灯と青矢印、電車用の黄矢印、専用軌道用の信号、柱と腕を含みます。
 - `build_streetscape.py` は中央分離帯の植栽、植樹ます、柱の台座（`streetscape.glb`）を作ります。植栽には遠景用の簡略版も含みます。
 
 ## 街並みのデータを取り込み直す

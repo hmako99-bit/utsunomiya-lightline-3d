@@ -372,6 +372,26 @@ def bake_ao(objs, strength=0.7, dist=0.6, rays=36, ground=None, span=40, skip=('
                 ca[li].color = (c[0] * a, c[1] * a, c[2] * min(1, a * 1.03), 1)
 
 
+def weather(objs, amt=0.25, dust=0.16, h=0.9, only=None, skip=('LRT_Light', 'LRT_Lamp', 'LRT_Head', 'LRT_Tail', 'LRT_Dest', 'LRT_Meter', 'LRT_Info', 'LRT_Glass', 'LRT_Pane', 'LRT_Decal', 'LRT_Cam', 'LRT_Mirror', 'LRT_Letter')):
+    """汚れを頂点カラーへ足す：上向きの面のほこり、縦の雨だれ、足もとの跳ね返り。bake_ao のあとに呼ぶ"""
+    from mathutils import noise
+    for o in objs:
+        me, W = o.data, o.matrix_world
+        ca, cn = me.color_attributes['Color'].data, me.corner_normals
+        for p in me.polygons:
+            n_ = me.materials[p.material_index].name
+            if n_ in skip or only and n_ not in only: continue
+            for li in p.loop_indices:
+                q, n = W @ me.vertices[me.loops[li].vertex_index].co, cn[li].vector
+                run = noise.noise(Vector((q.x * 5.1, q.y * 5.1, q.z * 0.45))) * 0.5 + 0.5
+                blot = noise.noise(q * 1.7 + Vector((9, 3, 1))) * 0.5 + 0.5
+                up = max(0.0, n.z); foot = max(0.0, 1 - q.z / h) if h else 0
+                a = 1 - amt * (0.55 * max(0, run - 0.42) * (1 - up) + 0.45 * (blot - 0.35))
+                d = dust * (0.55 * up * (0.5 + blot) + 0.8 * foot * foot)
+                c = ca[li].color
+                ca[li].color = (max(0, c[0] * a * (1 - d) + 0.165 * d), max(0, c[1] * a * (1 - d) + 0.150 * d), max(0, c[2] * a * (1 - d) + 0.128 * d), 1)
+
+
 def tri_count(objs):
     return sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)
 
