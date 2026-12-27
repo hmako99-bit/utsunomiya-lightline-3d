@@ -15,9 +15,23 @@
 - R25 などの急カーブは制限速度（15km/h）を守る。超えると ATS が働き減点。
 - 道路を走る区間では、電車は専用の「黄色い矢印」で進み、矢印が出ていないときは停止線の手前で止まる。車の青信号や青矢印は電車には関係ない。専用軌道の区間は、ふつうの赤・黄・青の信号に従う。
 - 赤や矢印なしで進入すると ATS の非常ブレーキがかかり 300 点減点。停止線で待ってから黄矢印で発車すると 50 点加点。
-- 停留場では停止位置に合わせて止め、ドアを開ける。
+- 停留場では停止位置に合わせて止め、ドアを開ける。残り60mから停止位置ガイドが出て、緑の範囲（±3m）で止まると「停車OK！ドアを開けてください」と知らせる。
 - 視点は「追従・運転台・斜め・俯瞰」、時間帯は「雨上がり・昼・夕暮れ・ナイト」。「街を散策」で歩いて回れる。
 - 重いときは「画質」を「標準」か「軽」に切り替える。
+
+## 停車の得点
+
+ドアを開けると、停止誤差に応じた評価と内訳が得点カードに出ます。
+
+| 評価 | 停止誤差 | 停車精度の得点 |
+| --- | --- | --- |
+| PERFECT!! | 0.5m 以内 | 500 |
+| GREAT! | 1.5m 以内 | 400 |
+| GOOD | 3.0m 以内 | 250 |
+| OVER | 3.0m を超える行き過ぎ（7m まで） | 50 |
+
+- これに「なめらかな運転」（最大 100。非常ブレーキ、急なレバー操作、手前ののろのろ運転で減る）、「信号・速度遵守」（前の停留場から違反がなければ 100）、「連続停車コンボ」（2駅目から 100）が加わります。
+- 停車した停留場は、左上の点の列と路線図に印が付きます。金が PERFECT、緑が GREAT と GOOD、橙が OVER、赤い輪が通過です。
 
 ## 信号と停留場のしくみ
 
@@ -49,6 +63,7 @@ python -m http.server 8000
 | `index.html` | 画面と操作系 |
 | `js/game.js` | ゲーム本体・描画 |
 | `js/assets.js` | GLB の読み込みと読み込み画面 |
+| `js/stop-ui.js` | 停止位置ガイド、停車OKの案内、得点カード、停車した停留場の印 |
 | `js/route-data.js` | 線形・標高・沿線の建物と道路のデータ |
 | `js/plateau-data.js` | Project PLATEAU から作った建物の外形・高さ・道路 |
 | `js/audio.js` | 音（Tone.js）：モーター音・警笛・ドア・きしみ・雨上がりの環境音 |
@@ -76,11 +91,15 @@ blender --background --factory-startup --python assets/blender/build_tree.py
 blender --background --factory-startup --python assets/blender/build_cars.py
 blender --background --factory-startup --python assets/blender/build_people.py
 blender --background --factory-startup --python assets/blender/build_streetscape.py
+blender --background --factory-startup --python assets/blender/build_landmarks.py
+blender --background --factory-startup --python assets/blender/build_yoto.py
 ```
 
 - `build_people.py` は歩行者と車内の乗客（`passenger.glb`）を作ります。形の計算に時間がかかるため、途中結果を一時フォルダに保存し、次回から使い回します。
 - `build_signals.py` は信号機（`signals.glb`）を作ります。車用の3灯と青矢印、電車用の黄矢印、専用軌道用の信号、柱と腕を含みます。
 - `build_streetscape.py` は中央分離帯の植栽、植樹ます、柱の台座（`streetscape.glb`）を作ります。植栽には遠景用の簡略版も含みます。
+- `build_landmarks.py` はベルモールや平出むつみ幼稚園などの目印になる建物（`landmarks.glb`）を作ります。
+- `build_yoto.py` は宇都宮大学陽東キャンパス前後から平出までの沿道（`yoto.glb`）を作ります。電柱、フェンス、看板、店舗、高架の柵や橋脚などです。
 
 ## 街並みのデータを取り込み直す
 

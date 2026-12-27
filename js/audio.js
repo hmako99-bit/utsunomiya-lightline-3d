@@ -80,9 +80,15 @@
   A.horn = play(t => { A.played.push('horn'); N.horn.triggerAttackRelease([370, 466.2], 0.55, t); });
   A.bell = play((t, open) => (open ? [1318.5, 1046.5] : [1046.5, 1318.5, 1046.5, 1318.5]).forEach((f, i) => N.bell.triggerAttackRelease(f, 0.3, t + i * (open ? 0.32 : 0.24), 0.8)));
   A.jingle = play((t, good) => { N.jingle.set({ oscillator: { type: good ? 'triangle' : 'sawtooth' } }); (good ? [523, 659, 784, 1046] : [210, 185]).forEach((f, i) => N.jingle.triggerAttackRelease(f, 0.2, t + i * 0.1, good ? 0.8 : 0.5)); });
+  // 停車OK：澄んだ2音。得点カード：評価ごとの短い旋律（PERFECT は高く駆け上がり、OVER は静かに下がる）
+  A.stopOk = play((t, gold) => { A.played.push('stopOk'); (gold ? [1568, 2093, 2637] : [1318.5, 1760]).forEach((f, i) => N.bell.triggerAttackRelease(f, 0.4, t + i * 0.11, 0.95)); });
+  A.nudge = play(t => { A.played.push('nudge'); [587.3, 587.3].forEach((f, i) => N.jingle.triggerAttackRelease(f, 0.09, t + i * 0.16, 0.55)); });
+  const TUNE = { PERFECT: [[523.3, 0], [659.3, 0.09], [784, 0.18], [1046.5, 0.27], [1318.5, 0.40], [1568, 0.40], [2093, 0.56]], GREAT: [[523.3, 0], [659.3, 0.1], [784, 0.2], [1046.5, 0.32], [1318.5, 0.32]], GOOD: [[523.3, 0], [659.3, 0.12], [784, 0.24]], OVER: [[440, 0], [349.2, 0.17], [293.7, 0.34]] };
+  A.rank = play((t, k) => { A.played.push('rank-' + k); N.jingle.set({ oscillator: { type: 'triangle' } }); TUNE[k].forEach(([f, d]) => N.jingle.triggerAttackRelease(f, 0.3, t + d, k === 'OVER' ? 0.55 : 0.85)); if (k === 'PERFECT') [2093, 2637, 3136].forEach((f, i) => N.bell.triggerAttackRelease(f, 0.5, t + 0.62 + i * 0.07, 0.5)); });
   // プラグドア：外へ押し出す音 → すべる音 → 止まる音（閉じるときは逆順で、最後にはまり込む）
+  let doorEnd = 0; // 続けて開け閉めしても、前の音が鳴り終わってから次を鳴らす
   A.door = play((t, open, g = 1, after = 0) => {
-    t += after; const F = N.doorF.frequency, m = N.doorM, d = 1.45; A.played.push(open ? 'door+' : 'door-'); if (open) N.latch.triggerAttackRelease(92, 0.06, t, 0.5 * g); N.slide.triggerAttackRelease(d, t + 0.10, 0.8 * g);
+    t = Math.max(t + after, doorEnd); doorEnd = t + 1.75; const F = N.doorF.frequency, m = N.doorM, d = 1.45; A.played.push(open ? 'door+' : 'door-'); if (open) N.latch.triggerAttackRelease(92, 0.06, t, 0.5 * g); N.slide.triggerAttackRelease(d, t + 0.10, 0.8 * g);
     F.cancelScheduledValues(t); F.setValueAtTime(open ? 900 : 1700, t); F.linearRampToValueAtTime(open ? 1900 : 800, t + d); m.o.frequency.cancelScheduledValues(t); m.o.frequency.setValueAtTime(open ? 170 : 260, t); m.o.frequency.linearRampToValueAtTime(open ? 265 : 160, t + d);
     m.g.gain.cancelScheduledValues(t); m.g.gain.setValueAtTime(0, t); m.g.gain.linearRampToValueAtTime(0.022 * g, t + 0.2); m.g.gain.setValueAtTime(0.022 * g, t + d - 0.15); m.g.gain.linearRampToValueAtTime(0, t + d + 0.05); N.latch.triggerAttackRelease(open ? 70 : 58, 0.09, t + d + 0.12, (open ? 0.5 : 0.95) * g);
   });

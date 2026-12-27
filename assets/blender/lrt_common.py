@@ -48,6 +48,8 @@ MATS = {  # 名前: (下地色, metallic, roughness, emission強さ, alpha, coat
     'LRT_HGlass': ('#5d7480', 0.0, 0.06, 0, 1, 0),  # 建物の窓（ゲーム側で部屋の奥行きを描く）
     'LRT_Letter': ('#ffffff', 0.0, 0.45, 0, 1, 0),  # 看板の立体文字（夜は文字の色で光る）
     'LRT_Decal': ('#ffffff', 0.0, 0.4, 0, 0.0, 0),
+    'LRT_Net': ('#ffffff', 0.3, 0.5, 0, 0.3, 0),     # 金網（網目はゲーム側の画像。uv 1 = 1m）
+    'LRT_Bars': ('#ffffff', 0.3, 0.5, 0, 0.45, 0),   # 縦桟の柵（同上）
 }
 
 

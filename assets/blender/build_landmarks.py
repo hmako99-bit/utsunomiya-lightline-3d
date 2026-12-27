@@ -125,111 +125,102 @@ def pylon():
 
 
 # =============================== 2. 幼稚園 ===============================
+TERRA, UMBER, CREAM = '#c2542a', '#4b3027', '#e8d6b6'
+
+
+def blob(b, f, u, y, rx, ry, o, col, rot=0.0, n=20, a0=0.0, a1=2 * math.pi):
+    """壁の絵に使う楕円（a0〜a1 で欠けた形にもできる）"""
+    c, s = math.cos(rot), math.sin(rot); full = a1 - a0 > 6.28; m = n if full else n + 1; b.t = PAINT
+    P = [(math.cos(a0 + (a1 - a0) * i / n) * rx, math.sin(a0 + (a1 - a0) * i / n) * ry) for i in range(m)]
+    b.face([b.add(f(u + p * c - q * s, y + p * s + q * c, o)) for p, q in P], 'LRT_HWall', col)
+
+
+def elephant(b, f, u, y, k=1.0):
+    """つぎはぎ模様のゾウと、鼻から出るシャボン玉"""
+    TE, PK = '#4fa9a6', '#e58aa8'
+    for a, w in ((-0.85, 0.42), (-0.3, 0.4), (0.35, 0.4), (0.8, 0.42)): rect(b, f, PAINT, u + (a - w / 2) * k, u + (a + w / 2) * k, y - 1.0 * k, y - 0.1 * k, 0.012, TE)
+    blob(b, f, u, y, 1.25 * k, 0.78 * k, 0.014, TE); blob(b, f, u - 1.15 * k, y + 0.32 * k, 0.62 * k, 0.58 * k, 0.016, TE)
+    for i in range(6): t = i / 5; blob(b, f, u + (-1.6 - 0.42 * t) * k, y + (0.15 - 0.42 * math.sin(t * 2.2) + 0.62 * t * t) * k, (0.23 - 0.09 * t) * k, (0.23 - 0.09 * t) * k, 0.015, TE, 0, 12)      # 鼻
+    for dx, dy, r, c in ((0.25, 0.2, 0.42, PK), (0.8, -0.05, 0.3, '#b7d36a'), (-0.3, -0.3, 0.28, '#f1c25a'), (0.45, -0.4, 0.24, '#8f7cc0')): blob(b, f, u + dx * k, y + dy * k, r * k, r * 0.86 * k, 0.018, c, 0.3, 14)
+    blob(b, f, u - 0.82 * k, y + 0.3 * k, 0.36 * k, 0.5 * k, 0.02, PK, 0.2); blob(b, f, u - 1.36 * k, y + 0.46 * k, 0.06 * k, 0.07 * k, 0.022, '#2a2320', 0, 10)
+    for dx, dy, r, c in ((-2.0, 0.95, 0.2, '#9fd4e0'), (-1.55, 1.45, 0.27, '#f0b6c8'), (-0.95, 1.85, 0.2, '#bfe0a8'), (-0.2, 1.7, 0.3, '#9fd4e0'), (0.55, 2.0, 0.2, '#f3d58a'), (1.15, 1.55, 0.25, '#f0b6c8')): blob(b, f, u + dx * k, y + dy * k, r * k, r * k, 0.014, c, 0, 16); blob(b, f, u + (dx + 0.05) * k, y + (dy + 0.06) * k, r * 0.62 * k, r * 0.62 * k, 0.016, TERRA, 0, 14)
+    for dx, dy, c in ((-3.2, -0.55, '#f0c34a'), (2.35, -0.35, '#e98fb0')): blob(b, f, u + dx * k, y + dy * k, 0.36 * k, 0.24 * k, 0.014, c, 0.15, 14); blob(b, f, u + (dx - 0.3) * k, y + (dy + 0.2) * k, 0.17 * k, 0.17 * k, 0.016, c, 0, 12); blob(b, f, u + (dx + 0.08) * k, y + (dy + 0.03) * k, 0.2 * k, 0.11 * k, 0.018, '#fbf3e2', 0.5, 12)
+
+
+def bear(b, f, u, y, k=1.0):
+    BL, LT = '#4f8fc4', '#cfe3f0'
+    for s in (-1, 1): blob(b, f, u + s * 0.48 * k, y + 1.42 * k, 0.24 * k, 0.24 * k, 0.012, BL, 0, 14); blob(b, f, u + s * 0.5 * k, y - 0.62 * k, 0.3 * k, 0.36 * k, 0.012, BL, 0, 14); blob(b, f, u + s * 0.82 * k, y + 0.2 * k, 0.2 * k, 0.46 * k, 0.012, BL, s * 0.6, 14)
+    blob(b, f, u, y, 0.78 * k, 0.86 * k, 0.014, BL); blob(b, f, u, y + 1.05 * k, 0.62 * k, 0.56 * k, 0.016, BL); blob(b, f, u, y - 0.05 * k, 0.45 * k, 0.55 * k, 0.018, LT); blob(b, f, u, y + 0.9 * k, 0.28 * k, 0.21 * k, 0.018, LT)
+    for s in (-1, 1): blob(b, f, u + s * 0.24 * k, y + 1.2 * k, 0.055 * k, 0.07 * k, 0.02, '#1f2326', 0, 8)
+    blob(b, f, u, y + 0.98 * k, 0.09 * k, 0.06 * k, 0.02, '#1f2326', 0, 8)
+
+
 def kinder():
-    b = HB(); W, D, E = 49.6, 16.2, 6.9
-    CR, SK, RF, WD = '#f7e6c4', '#e3a06a', '#b4532f', '#fbf3e2'
-    S, Ea, N, We = shed(b, W, D)
-    BAY = 7.6; x0 = 6.6
-    # 南面：1階はテラスへ出る引き戸、2階は手すりつきの窓
-    hs = []
-    for i in range(5):
-        a = x0 + i * BAY + 0.6
-        hs += [(a, a + BAY - 1.2, 0.25, 2.65), (a, a + BAY - 1.2, 4.35, 6.15)]
-    hs += [(46.0, 48.4, 1.0, 2.4), (46.0, 48.4, 4.5, 6.0)]
-    wall(b, S, PAINT, 0, W, 0, E, hs, CR, cy=(0.6, 3.3), base=lambda m, n: SK if n < 0.6 else CR)
-    for h in hs: window(b, S, h, 0.18, WD, '#f4f4f0', mull=(0.25, 0.5, 0.75) if h[1] - h[0] > 4 else (0.5,), trans=(0.74,) if h[2] < 1 else (), fw=0.07, t=PAINT)
-    COL = ('#e2574c', '#f0a830', '#5aa469', '#4a90c2', '#e58fb1', '#8e7cc3')
-    fbox(b, S, PAINT, x0, x0 + 5 * BAY, 3.18, 3.46, 0, 2.5, '#fbf3e2')                                 # テラスの屋根＝2階のバルコニー
-    fbox(b, S, FREE, x0 - 0.2, x0 + 5 * BAY + 0.2, 0, 0.16, 0, 2.7, '#c9a27a', 'b')
-    for i in range(6): x = x0 + i * BAY; b.tubeh(PAINT, [S(x, 0.16, 2.3), S(x, 3.2, 2.3)], 0.17, 10, COL[i], '')
-    for i in range(39): x = x0 + 0.1 + i * 0.99; fbox(b, S, METAL, x - 0.03, x + 0.03, 3.46, 4.4, 2.36, 2.42, '#f6f1e6', 'tb')
-    fbox(b, S, METAL, x0, x0 + 5 * BAY, 4.4, 4.5, 2.32, 2.48, '#d98f5a')
-    for i in range(10): x = x0 + 2 + i * 3.8; b.t = PAINT; c = S(x, 3.93, 2.44); b.face([b.add(c + Vector((math.cos(q) * 0.27, math.sin(q) * 0.27, 0))) for q in (j * math.pi / 6 for j in range(12))], 'LRT_HWall', COL[i % 6])
-    # 北・東・西
-    nh = [(3 + i * 5.2, 5.4 + i * 5.2, y, y + 1.5) for i in range(9) for y in (1.1, 4.5)]
-    wall(b, N, PAINT, 0, W, 0, E, nh, CR, base=lambda m, n: SK if n < 0.6 else CR, cy=(0.6,))
-    for h in nh: window(b, N, h, 0.14, WD, '#f4f4f0', mull=(0.5,), t=PAINT)
-    for f in (Ea, We):
-        eh = [(2.0, 4.4, 1.0, 2.5), (D - 4.4, D - 2.0, 1.0, 2.5)] if f is Ea else [(D - 4.6, D - 2.2, 1.0, 2.5)]
-        wall(b, f, PAINT, 0, D, 0, E, eh, CR, cy=(0.6,), base=lambda m, n: SK if n < 0.6 else CR)
-        for h in eh: window(b, f, h, 0.16, WD, '#f4f4f0', mull=(0.5,), t=PAINT)
-        b.t = PAINT; b.face([b.add(f(0, E, 0)), b.add(f(D, E, 0)), b.add(f(D / 2, E + 4.1, 0))], 'LRT_HWall', CR)
-        c = f(D / 2, E + 1.9, 0.03); U = f.U; b.t = METAL
-        b.face([b.add(c + U * (math.cos(q) * 0.75) + Vector((0, math.sin(q) * 0.75, 0))) for q in (j * math.pi / 8 for j in range(16))], 'LRT_HWall', '#e8b04a')
-        b.quad('LRT_HGlass', [c + U * -0.42 + f.N * 0.02 + Vector((0, -0.42, 0)), c + U * 0.42 + f.N * 0.02 + Vector((0, -0.42, 0)), c + U * 0.42 + f.N * 0.02 + Vector((0, 0.42, 0)), c + U * -0.42 + f.N * 0.02 + Vector((0, 0.42, 0))])
-    # 瓦の切妻屋根：軒の出 1.0m、厚み、棟
-    k = 4.1 / (D / 2); ov = 1.0; X = W / 2 + 0.8
-    for s in (1, -1):
-        e, y = s * (D / 2 + ov), E - k * ov
-        q = [(-X, y, e), (X, y, e), (X, E + 4.1, 0), (-X, E + 4.1, 0)]; b.q(ROOF, [(a, yy + 0.22, z) for a, yy, z in (q if s > 0 else q[::-1])], RF); b.q(PAINT, q[::-1] if s > 0 else q, '#e9dcc2')
-        q = [(-X, y, e), (X, y, e), (X, y + 0.22, e), (-X, y + 0.22, e)]; b.q(FREE, q if s > 0 else q[::-1], '#fbf3e2')
-        for g in (1, -1): q = [(g * X, y, e), (g * X, E + 4.1, 0), (g * X, E + 4.32, 0), (g * X, y + 0.22, e)]; b.q(FREE, q if s * g > 0 else q[::-1], '#fbf3e2')
-    b.tubeh(FREE, [(-X, E + 4.36, 0), (X, E + 4.36, 0)], 0.2, 6, '#94401f')
-    for x in (-8, 8): b.M = place(x, 4.2, 0, E + 1.2); dormer(b, CR, RF); b.M = None
-    # 南西の角の塔：時計ととんがり屋根
-    c, R, n, T = Vector((-W / 2 + 2.3, 0, D / 2 + 0.7)), 3.7, 14, 9.6
-    for i in range(n):
-        a, e = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n; A, B = c + Vector((math.sin(a) * R, 0, math.cos(a) * R)), c + Vector((math.sin(e) * R, 0, math.cos(e) * R)); L = (B - A).length; f = Face(A, (B - A) / L, ((B - A) / L).cross(Vector((0, 1, 0))))
-        hs = [(0.28, L - 0.28, 1.0, 2.6), (0.28, L - 0.28, 4.2, 5.9)] if i % 2 == 0 else []
-        wall(b, f, PAINT, 0, L, 0, T, hs, '#fbeed2', cy=(0.6,), base=lambda m, y: SK if y < 0.6 else '#fbeed2')
-        for h in hs: window(b, f, h, 0.14, WD, '#f4f4f0', trans=(0.6,), t=PAINT)
-        fbox(b, f, PAINT, -0.05, L + 0.05, 3.2, 3.5, 0, 0.12, '#e2574c', 'lr')
-        P0, P1, tip = c + (A - c) * 1.28 + Vector((0, T - 0.2, 0)), c + (B - c) * 1.28 + Vector((0, T - 0.2, 0)), c + Vector((0, T + 4.6, 0)); b.t = ROOF
-        b.face([b.add(P0), b.add(P1), b.add(tip)], 'LRT_HWall', '#3f77a8'); b.q(PAINT, [P1, P0, c + Vector((0, T - 0.2, 0)), c + Vector((0, T - 0.2, 0))], '#e9dcc2')
-    b.tubeh(METAL, [c + Vector((0, T + 4.4, 0)), c + Vector((0, T + 6.2, 0))], 0.05, 5, '#e8b04a'); b.ball('LRT_Plain', c + Vector((0, T + 4.7, 0)), 0.28, '#f0b83c', 8, 6)
-    for a in (-math.pi * 0.25, -math.pi * 0.75):                                              # 時計：南西と北西
-        U, Nn = Vector((math.cos(a), 0, -math.sin(a))), Vector((math.sin(a), 0, math.cos(a))); f = Face(c + Nn * (R + 0.02), U, Nn)
-        for r, o, col in ((0.98, 0.10, '#d98f5a'), (0.84, 0.13, '#ffffff')): b.t = PAINT; b.face([b.add(f(math.cos(q) * r, 7.5 + math.sin(q) * r, o)) for q in (j * math.pi / 10 for j in range(20))], 'LRT_HWall', col)
-        for j in range(12): q = j * math.pi / 6; rect(b, f, FREE, math.sin(q) * 0.68 - 0.04, math.sin(q) * 0.68 + 0.04, 7.5 + math.cos(q) * 0.68 - 0.04, 7.5 + math.cos(q) * 0.68 + 0.04, 0.15, '#333333')
-        rect(b, f, FREE, -0.035, 0.035, 7.45, 8.05, 0.16, '#222222'); rect(b, f, FREE, -0.4, 0.05, 7.46, 7.54, 0.16, '#222222')
-    # 園名：線路に向く西の妻壁と、南面の2階
-    fbox(b, We, PAINT, 0.7, 11.7, 3.35, 4.75, 0.02, 0.14, '#fffaf0'); text(b, We, KINDER_NAME, 6.2, 4.05, 1.12, '#b4432a', 0.15, 0.05, width=10.2)
+    """赤茶の2階建て2棟を、白いサッシの玄関棟でつないだ園舎。1階は生成り、間にこげ茶の帯、陸屋根"""
+    b = HB(); D = 16.2; HL, HR = 7.6, 7.0
+    TONE = lambda m, y: CREAM if y < 2.75 else UMBER if y < 3.55 else TERRA
+    def block(x0, x1, z0, z1, H, holes, frame='#f0efe9'):
+        w, d = x1 - x0, z1 - z0
+        F = [(Face((x0, 0, z1), (1, 0, 0), (0, 0, 1)), w), (Face((x1, 0, z1), (0, 0, -1), (1, 0, 0)), d), (Face((x1, 0, z0), (-1, 0, 0), (0, 0, -1)), w), (Face((x0, 0, z0), (0, 0, 1), (-1, 0, 0)), d)]
+        for (f, L), hs in zip(F, holes):
+            wall(b, f, PAINT, 0, L, 0, H, hs, TERRA, cy=(0.5, 2.75, 3.55), base=lambda m, y: '#b9a88c' if y < 0.5 else TONE(m, y))
+            for h in hs: window(b, f, h, 0.14, CREAM if h[3] < 2.8 else TERRA, frame, mull=(0.25, 0.5, 0.75) if h[1] - h[0] > 4 else (0.5,), trans=(0.74,) if h[3] - h[2] > 2.0 else (), fw=0.06, t=PAINT)
+            fbox(b, f, METAL, -0.08, L + 0.08, H, H + 0.28, -0.2, 0.08, UMBER, 'lr'); b.q(PAINT, [f(L, H, -0.2), f(0, H, -0.2), f(0, H + 0.28, -0.2), f(L, H + 0.28, -0.2)], UMBER)
+        b.q(FREE, [(x0, H + 0.02, z1), (x1, H + 0.02, z1), (x1, H + 0.02, z0), (x0, H + 0.02, z0)], '#9d9a93'); return [f for f, _ in F]
+    x = -24.8; z1 = D / 2; cls = lambda L, n, y0, y1, w: [((i + 0.5) * L / n - w / 2, (i + 0.5) * L / n + w / 2, y0, y1) for i in range(n)]
+    # 西棟：南面の1階は園庭へ出る引き戸、2階は小さめの窓と動物の絵
+    A = block(x, x + 25.0, -z1, z1, HL, [cls(25, 4, 0.12, 2.45, 4.6) + [(1.4, 2.9, 4.5, 5.5), (18.4, 24.2, 3.75, 6.3)], [(1.4, 3.0, 4.4, 5.6)], cls(25, 6, 1.0, 2.3, 2.2) + cls(25, 6, 4.4, 5.8, 2.2), [(1.2, 3.4, 1.0, 2.3), (12.6, 14.8, 1.0, 2.3), (13.0, 14.4, 4.5, 5.6)]])
+    f = A[0]; bear(b, f, 5.6, 4.72, 0.72); text(b, f, KINDER_NAME, 11.6, 6.35, 1.0, '#fbf6ea', 0.02, 0.09, width=11.2)
+    fbox(b, f, PAINT, 17.8, 24.8, 3.0, 3.35, 0, 1.7, UMBER)                                            # 玄関の上のバルコニー
+    for i in range(18): u = 17.9 + i * 0.4; fbox(b, f, METAL, u - 0.02, u + 0.02, 3.35, 4.35, 1.6, 1.64, '#efeee8', 'tb')
+    fbox(b, f, METAL, 17.8, 24.8, 4.35, 4.43, 1.57, 1.67, '#efeee8')
+    for u in (17.95, 24.65): fbox(b, f, PAINT, u - 0.14, u + 0.14, 0, 3.0, 1.4, 1.68, '#efeee8', 'tb')
+    fbox(b, f, FREE, 0.6, 17.4, 0, 0.14, 0, 1.6, '#c4b49c', 'b')
+    for i in range(3): blob(b, f, 14.0 + i * 1.25, 4.6 + 0.35 * math.sin(i * 2.2), 0.24, 0.24, 0.014, ('#9fd4e0', '#f0b6c8', '#bfe0a8')[i], 0, 16)
+    text(b, A[3], KINDER_NAME, 7.3, 6.45, 1.12, '#fbf6ea', 0.02, 0.09, width=11.6); elephant(b, A[3], 6.6, 4.55, 0.62)
+    # つなぎの玄関棟：少し奥まり、白い大きなサッシ
+    B = block(0.2, 6.4, -z1 + 2, z1 - 2.2, 6.4, [[(1.5, 4.7, 0.12, 2.5), (1.5, 4.7, 3.75, 5.9)], [], [(2, 4.2, 4.0, 5.6)], []])
+    fbox(b, B[0], PAINT, 0.9, 5.3, 2.75, 2.95, 0, 1.9, '#efeee8')
+    # 東棟：ゾウの絵
+    C = block(6.4, 24.8, -z1, z1 - 0.6, HR, [cls(18.4, 3, 0.9, 2.3, 3.6) + [(1.4, 3.0, 4.5, 5.5), (4.0, 6.4, 4.5, 5.5)], [(1.2, 3.4, 1.0, 2.3), (8.4, 10.8, 1.0, 2.3), (8.4, 10.8, 4.4, 5.7)], cls(18.4, 4, 1.0, 2.3, 2.2) + cls(18.4, 4, 4.4, 5.8, 2.2), []])
+    elephant(b, C[0], 12.0, 4.6, 0.92)
+    for X, Z, w, h in ((-18, -3, 2.4, 1.3), (-9, -4, 1.8, 1.1), (15, -3, 2.4, 1.2)): b.bx(METAL, (X - w / 2, HR, Z - 0.6), (X + w / 2, HL + h, Z + 0.6), '#c5c8c5', '-y', 0.03)
+    for f, u in ((A[0], 0.15), (A[0], 17.2), (C[0], 0.2), (C[0], 18.2)): b.tubeh(METAL, [f(u, 0.1, 0.1), f(u, 6.9, 0.1)], 0.05, 6, UMBER)
     return b.obj('LM_Kinder', angle=30)
 
 
-def dormer(b, wallc, roofc):
-    f = Face((-1.5, 0, 2.2), (1, 0, 0), (0, 0, 1)); h = (0.5, 2.5, 0.5, 1.6)
-    wall(b, f, PAINT, 0, 3, 0, 1.9, [h], wallc); window(b, f, h, 0.1, wallc, '#f4f4f0', mull=(0.5,), t=PAINT)
-    b.t = PAINT; b.face([b.add(f(0, 1.9)), b.add(f(3, 1.9)), b.add(f(1.5, 3.0))], 'LRT_HWall', wallc)
-    for s in (-1, 1):
-        q = [(s * 1.5, 0, 2.2), (s * 1.5, 0, -1.6), (s * 1.5, 1.9, -1.6), (s * 1.5, 1.9, 2.2)]; b.q(PAINT, q if s > 0 else q[::-1], wallc)
-        q = [(s * 1.8, 1.72, 2.5), (s * 1.8, 1.72, -3.0), (0, 3.08, -3.0), (0, 3.08, 2.5)]; b.q(ROOF, q if s > 0 else q[::-1], roofc); b.q(PAINT, [(x, y - 0.06, z) for x, y, z in (q[::-1] if s > 0 else q)], '#e9dcc2')
-
-
 def kinderyard():
-    """門・園名板・色つきの柵・砂場・別棟"""
-    b = HB(); COL = ('#e2574c', '#f0a830', '#5aa469', '#4a90c2')
-    x0, x1, z0, z1, g0, g1 = -26.5, 24.5, -21.5, 20.0, -13.0, -7.0          # 西側の門の範囲
-    run = [((x0, g0), (x0, z0)), ((x0, z1), (x0, g1)), ((x1, z1), (x0, z1)), ((x1, z0), (x1, z1))]
-    for A, B in run:
+    """白い支柱の金網・門と園名板・砂場・若草色の屋根の別棟・生成りの平屋"""
+    b = HB(); x0, x1, z0, z1, g0, g1 = -26.5, 24.5, -21.5, 20.0, -13.0, -7.0          # 西側の門の範囲
+    for A, B in [((x0, g0), (x0, z0)), ((x0, z1), (x0, g1)), ((x1, z1), (x0, z1)), ((x1, z0), (x1, z1))]:
         L = math.hypot(B[0] - A[0], B[1] - A[1]); f = Face((A[0], 0, A[1]), ((B[0] - A[0]) / L, 0, (B[1] - A[1]) / L), (-(B[1] - A[1]) / L, 0, (B[0] - A[0]) / L))
-        fbox(b, f, FREE, 0, L, 0, 0.28, -0.08, 0.08, '#cfc6b6', 'b'); b.q(FREE, [f(L, 0, -0.08), f(0, 0, -0.08), f(0, 0.28, -0.08), f(L, 0.28, -0.08)], '#cfc6b6')
-        for y in (0.45, 1.12): b.t = METAL; b.box('LRT_HWall', f(L / 2, y, 0), (L if abs(f.U.x) > 0.5 else 0.05, 0.06, L if abs(f.U.z) > 0.5 else 0.05), '#f4efe4')
-        n = int(L / 0.42)
-        for i in range(n + 1): x = L * i / n; c = COL[(i // 6) % 4]; T = 1.34 if i % 6 else 1.5; rect(b, f, METAL, x - 0.06, x + 0.06, 0.3, T, 0.035, c); b.q(METAL, [f(x + 0.06, 0.3, -0.035), f(x - 0.06, 0.3, -0.035), f(x - 0.06, T, -0.035), f(x + 0.06, T, -0.035)], c)
-    # 門柱とアーチの園名板（西向き）
-    for z in (g0, g1): b.bx(TILE, (x0 - 0.45, 0, z - 0.45), (x0 + 0.45, 3.0, z + 0.45), '#c07a50', '-y', 0.0); b.bx(PAINT, (x0 - 0.55, 3.0, z - 0.55), (x0 + 0.55, 3.18, z + 0.55), '#fbf3e2'); b.ball('LRT_Lamp', (x0, 3.42, z), 0.24, '#fff0d0', 8, 6)
-    f = Face((x0 - 0.02, 0, (g0 + g1) / 2), (0, 0, 1), (-1, 0, 0)); n = 10
-    pt = [((i / n - 0.5) * 6.2, 3.5 + 0.75 * math.sin(math.pi * i / n)) for i in range(n + 1)]
-    for (u0, y0), (u1, y1) in zip(pt, pt[1:]):
-        for s in (1, -1): q = [f(u0, y0 - 0.1, s * 0.1), f(u1, y1 - 0.1, s * 0.1), f(u1, y1 + 0.95, s * 0.1), f(u0, y0 + 0.95, s * 0.1)]; b.q(PAINT, q if s > 0 else q[::-1], '#fffaf0')
-        b.q(PAINT, [f(u0, y0 + 0.95, 0.1), f(u1, y1 + 0.95, 0.1), f(u1, y1 + 0.95, -0.1), f(u0, y0 + 0.95, -0.1)], '#e2574c'); b.q(PAINT, [f(u0, y0 - 0.1, -0.1), f(u1, y1 - 0.1, -0.1), f(u1, y1 - 0.1, 0.1), f(u0, y0 - 0.1, 0.1)], '#e2574c')
-    m = len(KINDER_NAME)
-    for i, ch in enumerate(KINDER_NAME): u = (i - (m - 1) / 2) * 0.68; text(b, f, ch, u, 3.9 + 0.75 * math.sin(math.pi * (u / 6.2 + 0.5)), 0.62, ('#c23b2e', '#d9861a', '#3f8a52', '#2f6fa8')[i % 4], 0.11, 0.03)
-    for s in (1, -1):                                                       # 開いた門扉
-        for i in range(8): b.bx(METAL, (x0 + 0.3 + i * 0.32, 0.15, (g0 if s > 0 else g1) + s * 0.45 - 0.02), (x0 + 0.36 + i * 0.32, 1.45, (g0 if s > 0 else g1) + s * 0.45 + 0.02), '#f0a830', '-y')
-        for y in (0.2, 1.4): b.bx(METAL, (x0 + 0.3, y, (g0 if s > 0 else g1) + s * 0.45 - 0.03), (x0 + 2.7, y + 0.06, (g0 if s > 0 else g1) + s * 0.45 + 0.03), '#f0a830')
-    # 砂場
+        fbox(b, f, FREE, 0, L, 0, 0.32, -0.07, 0.07, '#bfbbb1', 'b'); b.q(FREE, [f(L, 0, -0.07), f(0, 0, -0.07), f(0, 0.32, -0.07), f(L, 0.32, -0.07)], '#bfbbb1')
+        n = round(L / 2)
+        for i in range(n + 1): b.cyl('LRT_Metal', f(L * i / n, 0.3), f(L * i / n, 1.68), 0.03, 0.03, 6, '#eef0ee', '1')
+        b.quad('LRT_Net', [f(0, 0.36), f(L, 0.36), f(L, 1.62), f(0, 1.62)], '#e9ebe9', [(0, 0), (L, 0), (L, 1.26), (0, 1.26)])
+        for y in (0.4, 1.62): b.tube('LRT_Metal', [f(0, y), f(L, y)], 0.012, 4, '#e9ebe9', '')
+    # 門柱・引き戸・園名板（線路のある西を向く）
+    for z in (g0, g1): b.bx(PAINT, (x0 - 0.3, 0, z - 0.3), (x0 + 0.3, 1.9, z + 0.3), TERRA, '-y'); b.bx(METAL, (x0 - 0.36, 1.9, z - 0.36), (x0 + 0.36, 2.0, z + 0.36), UMBER)
+    b.bx(PAINT, (x0 - 0.2, 0, g1 + 0.3), (x0 + 0.2, 2.5, g1 + 7.3), CREAM, '-y'); b.bx(METAL, (x0 - 0.26, 2.5, g1 + 0.24), (x0 + 0.26, 2.62, g1 + 7.36), UMBER)
+    f = Face((x0 - 0.2, 0, g1 + 3.8), (0, 0, 1), (-1, 0, 0)); rect(b, f, PAINT, -3.3, 3.3, 0.95, 2.25, 0.012, '#fffaf0'); text(b, f, KINDER_NAME, 0, 1.6, 0.8, '#a5401f', 0.016, 0.04, width=6.2)
+    for y in (0.12, 1.45): b.bx(METAL, (x0 + 0.36, y, g0 + 0.3), (x0 + 0.42, y + 0.06, g0 + 2.9), '#f0f0ec')
+    for i in range(14): b.bx(METAL, (x0 + 0.37, 0.12, g0 + 0.32 + i * 0.195), (x0 + 0.41, 1.45, g0 + 0.35 + i * 0.195), '#f0f0ec', '-y')
     for lo, hi in (((9, 0, 6), (15, 0.3, 6.3)), ((9, 0, 10.7), (15, 0.3, 11)), ((9, 0, 6.3), (9.3, 0.3, 10.7)), ((14.7, 0, 6.3), (15, 0.3, 10.7))): b.bx(PAINT, lo, hi, '#c98a54', '-y', 0.03)
     b.q(FREE, [(9.3, 0.17, 10.7), (14.7, 0.17, 10.7), (14.7, 0.17, 6.3), (9.3, 0.17, 6.3)], '#d8c08c')
-    # 平屋の別棟（遊戯室）
-    b.M = place(17.6, -6.0); S, Ea, N, We = shed(b, 9.6, 15.0)
-    for f, L in ((S, 9.6), (Ea, 15.0), (N, 9.6), (We, 15.0)):
-        hs = [(1.2, L / 2 - 0.4, 0.3, 2.5), (L / 2 + 0.4, L - 1.2, 0.3, 2.5)]
-        wall(b, f, PAINT, 0, L, 0, 3.4, hs, '#f7e6c4', cy=(0.6,), base=lambda m, y: '#e3a06a' if y < 0.3 else '#f7e6c4')
-        for h in hs: window(b, f, h, 0.15, '#fbf3e2', '#f4f4f0', mull=(0.33, 0.67), t=PAINT)
-    A = [(-5.7, 3.3, 8.4), (5.7, 3.3, 8.4), (5.7, 3.3, -8.4), (-5.7, 3.3, -8.4)]; R0, R1 = (0, 5.9, 4.2), (0, 5.9, -4.2)
-    b.q(ROOF, [A[0], A[1], R0, R0], '#b4532f'); b.q(ROOF, [A[1], A[2], R1, R0], '#b4532f'); b.q(ROOF, [A[2], A[3], R1, R1], '#b4532f'); b.q(ROOF, [A[3], A[0], R0, R1], '#b4532f'); b.q(PAINT, A[::-1], '#e9dcc2'); b.M = None
+    def low(cx, cz, w, d, h, r, wc, rc, hs):                                                  # 平屋：棟は x 方向の切妻
+        b.M = place(cx, cz); F = shed(b, w, d)
+        for f, L, q in zip(F, (w, d, w, d), hs):
+            wall(b, f, PAINT, 0, L, 0, h, q, wc, cy=(0.4,), base=lambda m, y: '#b9a88c' if y < 0.4 else wc)
+            for x in q: window(b, f, x, 0.1, wc, '#8a5a3c', mull=(0.5,), t=PAINT)
+        X, Z = w / 2 + 0.5, d / 2 + 0.7; e = h - 0.7 * r / (d / 2)
+        for s in (1, -1):
+            q = [(-X, e, s * Z), (X, e, s * Z), (X, h + r, 0), (-X, h + r, 0)]; b.q(METAL, [(x, y + 0.12, z) for x, y, z in (q if s > 0 else q[::-1])], rc); b.q(PAINT, q[::-1] if s > 0 else q, '#ddd2bd')
+            q = [(-X, e, s * Z), (X, e, s * Z), (X, e + 0.12, s * Z), (-X, e + 0.12, s * Z)]; b.q(FREE, q if s > 0 else q[::-1], '#e8e4da')
+            for i in range(int(2 * X / 0.45)): x = -X + 0.22 + i * 0.45; q = [(x - 0.02, e + 0.15, s * Z), (x + 0.02, e + 0.15, s * Z), (x + 0.02, h + r + 0.15, 0), (x - 0.02, h + r + 0.15, 0)]; b.q(METAL, q if s > 0 else q[::-1], '#7fa893' if rc == '#a9cdb8' else '#4a4d50')
+            x = s * w / 2; p = [(x, h, d / 2), (x, h, -d / 2), (x, h + r, 0)]; b.t = PAINT; b.face([b.add(v) for v in (p if s > 0 else p[::-1])], 'LRT_HWall', wc)
+        b.M = None
+    low(17.6, -6.0, 9.6, 15.0, 3.0, 1.5, CREAM, '#a9cdb8', [[(1, 4.2, 0.2, 2.3), (5.2, 8.6, 0.2, 2.3)], [(2, 5, 0.9, 2.2), (9, 12, 0.9, 2.2)], [(3, 6, 1, 2.2)], [(1.4, 4.8, 0.2, 2.3), (6, 9, 0.2, 2.3), (10.4, 13.6, 0.2, 2.3)]])
+    low(-38.0, -5.0, 9.0, 5.4, 2.9, 0.5, '#d9cbb0', '#5b5f63', [[(1, 3, 1, 2.1), (4, 5.2, 0.1, 2.1), (6.2, 8.2, 1, 2.1)], [], [(3, 5, 1, 2)], [(1.6, 3.6, 1, 2.1)]])
     return b.obj('LM_KinderYard', angle=30)
 
 
