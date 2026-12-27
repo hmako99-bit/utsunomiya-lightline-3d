@@ -67,9 +67,9 @@
   UI.closeCard = () => { clearTimeout(timer); if (!shown.c) return; shown.c = false; toggle(sc, false); setTimeout(layout, 320); };
   // 路線の達成表示：左上の計器に停留場の数だけ点を並べる
   const strip = $('st-strip'); let dots = [];
-  UI.strip = (names, done, cur) => {
-    if (!strip) return; if (!dots.length) { strip.innerHTML = names.map(() => '<i></i>').join(''); dots = [...strip.children]; }
-    dots.forEach((e, i) => { const c = (done[i] || '').toLowerCase() + (i === cur ? ' cur' : ''); if (e.className !== c) e.className = c; });
-    strip.setAttribute('aria-label', `停車できた停留場 ${Object.values(done).filter(v => v !== 'MISS').length} / ${names.length}`);
+  UI.strip = (names, done, cur, lo = 0, hi = names.length - 1) => { // lo〜hi=走る系統の停留場
+    const n = hi - lo + 1; if (!strip) return; if (dots.length !== n) { strip.innerHTML = '<i></i>'.repeat(n); dots = [...strip.children]; }
+    dots.forEach((e, i) => { const c = (done[i + lo] || '').toLowerCase() + (i + lo === cur ? ' cur' : ''); if (e.className !== c) e.className = c; });
+    strip.setAttribute('aria-label', `停車できた停留場 ${Object.values(done).filter(v => v !== 'MISS').length} / ${n}`);
   };
 })();

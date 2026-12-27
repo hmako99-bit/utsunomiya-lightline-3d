@@ -1,6 +1,7 @@
 # 宇都宮ライトライン 3D運転ゲーム
 
-宇都宮駅東口から芳賀・高根沢工業団地まで、全線14.6km・19停留場を走るブラウザ3Dゲームです。
+大谷資料館から宇都宮駅東口を通り、芳賀・高根沢工業団地まで、約24km・36停留場を乗り換えなしで走るブラウザ3Dゲームです。
+東側（14.6km・19停留場）は開業済みの路線、西側＋大谷（9.4km・17停留場）は、計画をもとにした想像の延伸区間です。
 車両・停留場・樹木・車・人・橋などの主要な3Dモデルは、すべて Blender の Python スクリプトで作っています。
 
 ![雨上がり](docs/4_after_rain.jpg)
@@ -9,12 +10,26 @@
 | --- | --- | --- |
 | ![停留場](docs/1_station.jpg) | ![鬼怒川橋梁](docs/5_kinugawa_nikko.jpg) | ![夕暮れ](docs/6_sunset.jpg) |
 
+## 路線
+
+起動したとき、または右上の「路線」で選びます。どの系統も「折返し」で反対の終点から始められます。
+
+| 系統 | 区間 |
+| --- | --- |
+| 西側＋大谷 | 宇都宮駅東口 → 大谷資料館 9.4km |
+| 東西全線直通 | 芳賀・高根沢工業団地 → 大谷資料館 24.0km |
+| 東側 | 宇都宮駅東口 → 芳賀・高根沢工業団地 14.6km |
+
+- URL に `?route=west`、`?route=all`、`?route=east` を付けると、その系統からすぐ始まります。`&rev=1` で逆向きです。
+- 西側の停留場の位置と線形は、地図上の道路と標高データに合わせて決めたもので、実際の計画とは異なります。JR宇都宮駅の2階通路や大谷の岩山などの形も、作者の解釈によるものです。
+
 ## 遊び方
 
 - 右のワンハンドルを下げると加速、上げるとブレーキ。
 - R25 などの急カーブは制限速度（15km/h）を守る。超えると ATS が働き減点。
 - 道路を走る区間では、電車は専用の「黄色い矢印」で進み、矢印が出ていないときは停止線の手前で止まる。車の青信号や青矢印は電車には関係ない。専用軌道の区間は、ふつうの赤・黄・青の信号に従う。
 - 赤や矢印なしで進入すると ATS の非常ブレーキがかかり 300 点減点。停止線で待ってから黄矢印で発車すると 50 点加点。
+- 坂では重力がはたらく。N（惰行）のままだと上りで減速し、下りで加速する。60‰の坂は P3〜P4 で上る。いまの勾配は速度計の横に「勾配 +60‰」のように出る。停車中とドアが開いている間は動き出さない。
 - 停留場では停止位置に合わせて止め、ドアを開ける。残り60mから停止位置ガイドが出て、緑の範囲（±3m）で止まると「停車OK！ドアを開けてください」と知らせる。
 - 視点は「追従・運転台・斜め・俯瞰」、時間帯は「雨上がり・昼・夕暮れ・ナイト」。「街を散策」で歩いて回れる。
 - 重いときは「画質」を「標準」か「軽」に切り替える。
@@ -44,7 +59,7 @@
 | C | 赤＋青矢印（右折） | 赤（右折車が線路を横切る） |
 | D | 赤（交差する道路が青） | 赤 |
 
-02 東宿郷〜06 宇都宮大学陽東キャンパスと、13〜15 ゆいの杜の停留場は、交差点をはさんで上下のホームが互い違いに並ぶ「千鳥式」です。どちらの向きでも、交差点を渡った先にホームがあります。
+東側の 02 東宿郷〜06 宇都宮大学陽東キャンパス、13〜15 ゆいの杜と、西側の 03 上河原〜14 駒生・環状線の停留場は、交差点をはさんで上下のホームが互い違いに並ぶ「千鳥式」です。どちらの向きでも、交差点を渡った先にホームがあります。
 
 ## 手元で動かす
 
@@ -66,6 +81,8 @@ python -m http.server 8000
 | `js/stop-ui.js` | 停止位置ガイド、停車OKの案内、得点カード、停車した停留場の印 |
 | `js/route-data.js` | 線形・標高・沿線の建物と道路のデータ |
 | `js/plateau-data.js` | Project PLATEAU から作った建物の外形・高さ・道路 |
+| `js/west-data.js` | 西側の線形・標高・建物・道路・川（`scripts/build_west.py` で作る） |
+| `js/west.js` | 西側の高架・地形・大谷の景色を組み立てる |
 | `js/audio.js` | 音（Tone.js）：モーター音・警笛・ドア・きしみ・雨上がりの環境音 |
 | `js/sound-data.js` | 録音した車内放送など |
 | `assets/models/*.glb` | Draco 圧縮済みモデル |
@@ -87,6 +104,9 @@ blender --background --factory-startup --python assets/blender/build_props.py --
 blender --background --factory-startup --python assets/blender/build_props.py -- signal   # 旧型の信号機（現在は未使用）
 blender --background --factory-startup --python assets/blender/build_signals.py
 blender --background --factory-startup --python assets/blender/build_bridge.py
+blender --background --factory-startup --python assets/blender/build_jr_station.py    # JR宇都宮駅
+blender --background --factory-startup --python assets/blender/build_west_town.py     # 二荒山神社・高速道路など
+blender --background --factory-startup --python assets/blender/build_oya_scenery.py   # 大谷の岩山・平和観音・資料館
 blender --background --factory-startup --python assets/blender/build_tree.py
 blender --background --factory-startup --python assets/blender/build_cars.py
 blender --background --factory-startup --python assets/blender/build_people.py
@@ -109,9 +129,12 @@ blender --background --factory-startup --python scripts/import_plateau.py
 
 宇都宮市の 3D 都市モデル（Project PLATEAU）から沿線の建物を取り込み、`js/plateau-data.js` と `assets/models/plateau.glb` を作ります。取得したデータは `backup/plateau_cache` に置かれ、2回目からは `-- offline` で通信なしに作れます。自動で取得できないときの手順は、スクリプトの先頭に書いてあります。芳賀町にはデータがないため、宇都宮市内（起点から約12kmまで）だけが対象です。
 
+西側の線形・標高・建物・道路は `scripts/build_west.py` が `js/west-data.js` に書き出します。
+
 ## 出典
 
 - 建物：国土交通省 [Project PLATEAU](https://www.mlit.go.jp/plateau/)「3D都市モデル（宇都宮市）」を加工して作成
 - 地図データ © OpenStreetMap contributors, Overture Maps
+- 標高：[国土地理院](https://maps.gsi.go.jp/development/ichiran.html) 標高タイル（DEM5A など）を加工して作成
 - 描画の後処理：[postprocessing](https://github.com/pmndrs/postprocessing)（Zlib）、音：[Tone.js](https://tonejs.github.io/)（MIT）
 - 個人が作った非公式のゲームで、宇都宮ライトレール株式会社とは関係ありません。
