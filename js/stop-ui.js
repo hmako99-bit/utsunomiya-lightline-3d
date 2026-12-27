@@ -26,7 +26,7 @@
     let x0 = g, x1 = W - g, y = g, w;
     if (W >= 700 || W > H) { // 横長：計器とレバーの間、上のボタン列の下
       if (hud) x0 = hud.right + g; if (lev) x1 = lev.left - g; w = Math.min(400, x1 - x0);
-      let c = clamp(W / 2, x0 + w / 2, x1 - w / 2); if (top && c + w / 2 > top.left - g) y = top.bottom + g; else y = Math.max(g, 12); x0 = c - w / 2;
+      let c = clamp(W / 2, x0 + w / 2, x1 - w / 2); if (top && c + w / 2 > top.left - g) y = top.bottom + g; else y = hud ? hud.top : 12; x0 = c - w / 2;
     } else { // 縦長：左上の計器の下。レバーの高さにかかる幅は使わない
       y = Math.max(hud ? hud.bottom : 0, top ? top.bottom : 0) + 8; if (lev && lev.top < y + 190) x1 = lev.left - 8; w = Math.min(400, x1 - x0); x0 += (x1 - x0 - w) / 2;
     }

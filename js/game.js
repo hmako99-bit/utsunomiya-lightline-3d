@@ -128,6 +128,11 @@
 
   // 区間の性格
   const isStreet = s => (s >= 119 && s < 3150) || s >= 10585 || (s < -840 && s >= -8450);
+  // レール頭面の高さ（railY からの差）。併用軌道は路面とほぼ同じ、砂利の軌道では枕木の分だけ高い。境目は12mですり付ける。
+  // レールの描画・車両・ホーム・乗り降りする人の高さは、すべて railY＋railUp で決める
+  const gravel = s => s < 0 ? s < -8450 : s >= 119 && !isStreet(s);
+  const railK = (() => { const n = WEST + ROUTE_LEN + 1, D = new Float32Array(n).fill(99); for (let i = 0; i < n; i++) if (!gravel(i - WEST)) D[i] = 0; for (let i = 1; i < n; i++) D[i] = Math.min(D[i], D[i - 1] + 1); for (let i = n - 2; i >= 0; i--) D[i] = Math.min(D[i], D[i + 1] + 1); return s => { const q = clamp(s + WEST, 0, n - 1.001), i = Math.floor(q); return Math.min(1, (D[i] + (D[i + 1] - D[i]) * (q - i)) / 12); }; })();
+  const railUp = s => 0.034 + 0.17 * railK(s), bedUp = s => 0.015 + 0.045 * railK(s);
   const oneLane = s => s < -840 && s > -2560; // 上河原〜裁判所前は片側1車線
   const flushAt = s => s < 3150 && s > -5500; // 線路と車道の間に柵や植え込みを置かない、平らな併用軌道
   const isSide = s => s >= 7240 && s < 9890; // 清原：道路のわきを走る
@@ -626,15 +631,15 @@ vec3 roomAt(vec2 uv){ vec3 V = cameraPosition - vWP, N = normalize(vWN), Tn = no
     ribbon(m, s0, s1, l0, l1, y, hex = '#ffffff', o = {}) {
       const b = this.buf(m), c = C(hex); let s = s0, prev = -1; const y1 = o.y1 ?? y, sc = o.v || 0.12;
       for (;;) {
-        const p = sampleRoute(s), base = l => o.ground ? terrainY(s) : surfY(s, l);
+        const p = sampleRoute(s), up = o.dy ? o.dy(s) : 0, base = l => (o.ground ? terrainY(s) : o.rail ? railY(s) : surfY(s, l)) + up;
         const e = [[l0, y], [l1, y1]].map(([l, yy], i) => this.vert(b, null, p.x + p.nx * l, base(l) + yy, p.z + p.nz * l, o.world ? (p.x + p.nx * l) * sc : o.u ? o.u[i] : l * sc, o.world ? (p.z + p.nz * l) * sc : s * sc, c));
         if (y1 !== y && Math.abs(l1 - l0) < 0.3) { const q = (y1 > y ? -1 : 1); _n.set(p.nx * q, o.bev ? 1 : 0, p.nz * q); if (o.bev) _n.normalize(); if (o.flip) _n.negate(); } else _n.set(0, o.under ? -1 : 1, 0);
         b.n.push(_n.x, _n.y, _n.z, _n.x, _n.y, _n.z);
         if (prev >= 0) { const [a, d] = [prev, e[0]]; if (o.flip) b.i.push(a, d + 1, a + 1, a, d, d + 1); else b.i.push(a, a + 1, d + 1, a, d + 1, d); }
         prev = e[0];
         if (s >= s1) break;
-        const cur = Math.abs(sampleRoute(s + 3).heading - sampleRoute(s).heading) / 3, sl = Math.abs(railY(s + 5) - railY(s)) > 0.004;
-        s = Math.min(s1, s + (cur > 0.01 ? 1 : cur > 0.0008 || sl ? 5 : 12.5));
+        const cur = Math.abs(sampleRoute(s + 3).heading - sampleRoute(s).heading) / 3, sl = Math.abs(railY(s + 5) - railY(s)) > 0.004 || Math.abs(railY(s + 12.5) - railY(s)) > 0.01 || (o.dy && (railK(s) % 1 || railK(s + 12.5) !== railK(s)));
+        const st = cur > 0.01 ? 1 : cur > 0.0008 || sl ? 5 : 12.5; s = Math.min(s1, (Math.floor(s / st + 1e-6) + 1) * st); // 分割位置を全部の帯でそろえ、坂や曲線で重なる面が食い違わないようにする
       }
     }
     // GLB の部品を置く。同じ形はまとめて1回で描く
@@ -1090,6 +1095,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     const LT = (s, lat) => lat + Math.sign(lat) * isleOff(s); // 島式ホームの手前で線路どうしが離れる
     function put(g, s, half, lat, dir) {
       const a = sampleRoute(s - half, LT(s - half, lat)), c = sampleRoute(s + half, LT(s + half, lat));
+      a.y += railUp(s - half); c.y += railUp(s + half); // 車輪はレールの頭面に乗る
       const dx = c.x - a.x, dy = c.y - a.y, dz = c.z - a.z;
       g.position.set((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2);
       g.rotation.y = Math.atan2(-dz, dx) + (dir > 0 ? 0 : Math.PI); g.rotation.z = Math.atan2(dy, Math.hypot(dx, dz)) * dir;
@@ -1100,7 +1106,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
       else { // 各車1台車。中間車は台車の接線、両端の車は「中間車の端の関節」と「自分の台車」を結ぶ線に乗る
         put(carC, s, 1.6, lat, dir); carC.updateMatrix();
         for (const [g, q] of [[carA, 1], [carB, -1]]) {
-          const J = jnt.set(q * CARX / 2, 0, 0).applyMatrix4(carC.matrix), sb = s + dir * q * (CARX + BOGIE_X), b = sampleRoute(sb, LT(sb, lat)), dx = b.x - J.x, dy = b.y - J.y, dz = b.z - J.z, L = Math.hypot(dx, dy, dz) || 1, h = CARX / 2;
+          const J = jnt.set(q * CARX / 2, 0, 0).applyMatrix4(carC.matrix), sb = s + dir * q * (CARX + BOGIE_X), b = sampleRoute(sb, LT(sb, lat)), dx = b.x - J.x, dy = b.y + railUp(sb) - J.y, dz = b.z - J.z, L = Math.hypot(dx, dy, dz) || 1, h = CARX / 2;
           g.position.set(J.x + dx / L * h, J.y + dy / L * h, J.z + dz / L * h);
           g.rotation.y = Math.atan2(-dz * q, dx * q); g.rotation.z = Math.asin(clamp(dy * q / L, -1, 1));
         }
@@ -1379,6 +1385,8 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     const p = sampleRoute(s, lat);
     return new T.Matrix4().makeRotationY(p.heading + rot).setPosition(p.x, (ground ? terrainY(clamp(s, -WEST, ROUTE_LEN)) : p.y) + y, p.z);
   };
+  // 坂に沿って傾けた frame。路面の標示やホームなど、長さのあるものに使う
+  const slopeF = (s, lat = 0, y = 0, h = 2.5) => { const M = frame(s, lat, y), g = (surfY(s + h, lat) - surfY(s - h, lat)) / (2 * h); if (Math.abs(g) > 1e-4) { M.elements[13] += (surfY(s + h, lat) + surfY(s - h, lat)) / 2 - surfY(s, lat); M.multiply(new T.Matrix4().makeRotationZ(Math.atan(g))); } return M; };
   const ID = new T.Matrix4();
   const WHITE = '#e9e9e4', YEL = '#e3b51c', CURB = '#bdbcb6', POLE = '#4b4137';
 
@@ -1407,7 +1415,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     const [d, u] = st.sd, c = d - u > 60 && d - u < 140 ? crossings.find(q => q > u && q < d) : 0; if (c) st.x = c; // x=はさんでいる交差点
     const L = st.code === '01' ? 18 : 15.5; PLAT[-1].push(c ? [c + 11.2, d + L + 0.6] : [d - L - 3.4, d + L + 3.4]); PLAT[1].push(c ? [u - L - 0.6, c - 11.2] : [u - L - 3.4, u + L + 3.4]);
   });
-  for (const c of crossings) for (const k of [-1, 1]) { const a = k < 0 ? c - 46 : c + 12.6, z = k < 0 ? c - 12.6 : c + 46; if ((a > 124 || z < -860) && isStreet(a) && isStreet(z) && !inOver(a) && !inOver(z) && z < TRACK_END && !PLAT[k].some(([p, q]) => p < z && q > a)) BAY.push({ c, k, a, z }); }
+  for (const c of crossings) for (const k of [-1, 1]) { const a = k < 0 ? c - 46 : c + 12.6, z = k < 0 ? c - 12.6 : c + 46; if ((a > 124 || z < -860) && isStreet(a) && isStreet(z) && !inOver(a) && !inOver(z) && z < TRACK_END && ![0, 0.25, 0.5, 0.75, 1].some(f => { const q = a - 20 + (z - a + 40) * f; return q < 0 && Math.abs(deckY(q)) > 0.25; }) && !PLAT[k].some(([p, q]) => p < z && q > a)) BAY.push({ c, k, a, z }); }
   const midUse = (s, k, m) => PLAT[k].some(([p, q]) => s > p - m && s < q + m) || BAY.some(b => b.k === k && s > b.a - m && s < b.z + m);
   // 範囲[a,b]から交差点を抜いた区間
   const cutRange = (a, b, half) => { let out = [[a, b]]; crossings.forEach(c => { out = out.flatMap(([p, q]) => c + half <= p || c - half >= q ? [[p, q]] : [[p, c - half], [c + half, q]].filter(r => r[1] - r[0] > 0.4)); }); return out; };
@@ -1513,14 +1521,16 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     outQuad(b, 'plain', [at(0, 3.15, 0), at(0, 5.68, 0), at(0, 5.68, 0.036), at(0, 3.15, 0.036)], [-Math.cos(sampleRoute(foot).heading) * d, 0, Math.sin(sampleRoute(foot).heading) * d], '#aeaba2');
     if (SHELTER3) { const F = frame(end + d * (L - 0.04), k * 4.32, 0.20).multiply(new T.Matrix4().makeRotationY(Math.PI / 2)).multiply(new T.Matrix4().makeScale(0.86, 1, 1)); b.inst('Fence', F); }
   }
+  // 曲線にかかるホームは、まっすぐな床の縁が車体に当たらない分だけ外へずらす
+  const edgeOut = (S, k, h) => { const q = sampleRoute(S); let g = 9; for (let d = -h; d <= h; d += 0.5) { const p = sampleRoute(S + d, k * 1.75); g = Math.min(g, 3.15 - 1.325 - k * ((p.x - q.x) * q.nx + (p.z - q.z) * q.nz)); } return Math.max(0, 0.05 - g); };
   function station(b, st, grp, r) {
     const sm = stationSign(st); grp.userData.own.push(sm);
     const L = st.code === '01' ? 36 : 31;
     for (const k of [-1, 1]) {
-      const M = frame(st.sd[k < 0 ? 0 : 1], k * 4.3); if (st.x) entryRamp(b, st, k, L);
-      b.box('plain', M, 0, 0.16, 0, L, 0.32, 2.3, '#c9c7c0', { all: 1 }); b.flat('pave', M, 0, 0.325, 0, L, 2.28, '#f0ece4', 0.35);
+      const S = st.sd[k < 0 ? 0 : 1], up = 0.17 * railK(S), M = slopeF(S, k * (4.3 + edgeOut(S, k, L / 2)), up, L / 2); if (st.x) entryRamp(b, st, k, L); // ホームは線路の勾配に合わせ、床の高さをレール頭面からそろえる
+      b.box('plain', M, 0, 0.16 - up / 2, 0, L, 0.32 + up, 2.3, '#c9c7c0', { all: 1 }); b.flat('pave', M, 0, 0.325, 0, L, 2.28, '#f0ece4', 0.35);
       b.flat('tactdot', M, 0, 0.33, -k * 0.74, L, 0.3, YEL, 1 / 0.3); b.flat('paint', M, 0, 0.33, -k * 1.1, L, 0.09, WHITE);
-      if (!st.x) for (const e of [-1, 1]) b.quad('pave', M, e > 0 ? [[L / 2 + 3, 0.02, 1.1], [L / 2 + 3, 0.02, -1.1], [L / 2, 0.32, -1.1], [L / 2, 0.32, 1.1]] : [[-L / 2 - 3, 0.02, -1.1], [-L / 2 - 3, 0.02, 1.1], [-L / 2, 0.32, 1.1], [-L / 2, 0.32, -1.1]], '#e6e1d6', [[0, 0], [0.6, 0], [0.6, 0.8], [0, 0.8]], true);
+      if (!st.x) for (const e of [-1, 1]) b.quad('pave', M, e > 0 ? [[L / 2 + 3, 0.02 - up, 1.1], [L / 2 + 3, 0.02 - up, -1.1], [L / 2, 0.32, -1.1], [L / 2, 0.32, 1.1]] : [[-L / 2 - 3, 0.02 - up, -1.1], [-L / 2 - 3, 0.02 - up, 1.1], [-L / 2, 0.32, 1.1], [-L / 2, 0.32, -1.1]], '#e6e1d6', [[0, 0], [0.6, 0], [0.6, 0.8], [0, 0.8]], true);
       // 待つ人はおおむね線路のほうを向く
       const np = () => { const n = st.code === '01' ? 13 : 3 + (r() * 5 | 0); for (let i = 0; i < n; i++) person(b, M.clone().multiply(new T.Matrix4().makeTranslation(-9 + (i + r() * 0.8) * 18 / n, 0.32, k * (r() * 0.42 - 0.12)).multiply(new T.Matrix4().makeRotationY(k * Math.PI / 2 + (r() - 0.5) * (r() < 0.25 ? 4.5 : 1.3)))), 0, 0, r); };
       if (SHELTER3) { // GLB の上屋を並べる（モジュールは +z が車道側）
@@ -1574,7 +1584,8 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
 
   // --- 交差点 ---
   function crossing(b, s, r) {
-    const M = frame(s, 0, 0, true), tk = '#efefec';
+    const M = frame(s, 0, 0, true), tk = '#efefec', P0 = sampleRoute(s), keep = b.lift;
+    if (Math.abs(railY(s + 30) - railY(s - 30)) > 0.02) b.lift = (x, z) => { const X = x - P0.x, Z = z - P0.z; return surfY(s + X * P0.nz - Z * P0.nx, X * P0.nx + Z * P0.nz) - terrainY(s); }; // 坂の途中では、標示を路面の傾きに沿わせる
     for (const k of [-1, 1]) {
       if (s > 5000 || s < 0) b.flat('asphalt', M, 0, -0.012, k * 18.5, 15, 13, '#e6e6e4'); else { b.flat('asphalt', M, 0, -0.012, k * 82, 15, 140, '#e6e6e4'); b.flat('paint', M, 0, 0.02, k * 90, 0.15, 118, YEL); }
       if (s < 5000 && s > 0) for (const e of [-1, 1]) { b.flat('paint', M, e * 6.2, 0.02, k * 88, 0.15, 124, tk); b.flat('pave', M, e * 8.9, 0.08, k * 86, 2.8, 140, '#ddd8cf'); }
@@ -1583,7 +1594,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
       for (let z = 4.4; z < 12.0; z += 1.1) for (const e of [-1, 1]) b.flat('paint', M, k * 9.4, 0.03, e * z, 3.2, 0.55, tk); // 本線の横断歩道
       if (s < TRACK_END) for (const z of [0, 0.62, 1.75, 2.80, 3.62]) for (const e of z ? [-1, 1] : [1]) b.flat('paint', M, k * 9.4, 0.024, e * z, 3.2, z === 0.62 ? 0.40 : 0.50, tk); // 線路の上（レールをよける）
       const W1 = oneLane(s); b.flat('paint', M, -k * 12.6, 0.03, -k * (W1 ? 6.4 : 7.72), 0.45, W1 ? 5.1 : 7.76, tk);                                     // 停止線
-      b.flat('paint', M, -k * 12.3, 0.045, -k * 1.75, 0.4, 2.6, tk);
+      b.flat('paint', M, -k * 12.3, 0.029, -k * 1.75, 0.4, 2.6, tk);
       for (const e of [-1, 1]) b.flat('tactdot', frame(s, 0, 0.158), k * 9.4, 0, e * 12.78, 3.0, 0.6, YEL, 1 / 0.3); // 歩道のへりの警告ブロック
       if (BAY.some(q => q.c === s && q.k === -k)) for (const u of [19, 33]) { // 右折車線の矢印（k=1 は下り車線の手前）
         const X = -k * u, z = -k * 4.62; b.flat('paint', M, X - k * 0.7, 0.03, z, 2.0, 0.15, tk); b.flat('paint', M, X + k * 0.32, 0.03, z + k * 0.26, 0.15, 0.62, tk);
@@ -1592,6 +1603,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
       // 車線の矢印
       for (const z of W1 ? [7.2] : LANES) { const x = -k * 22, zz = -k * z; b.flat('paint', M, x, 0.03, zz, 3.4, 0.16, tk); const t = k * 1; b.quad('paint', M, [[x + t * 1.7, 0.03, zz + t * 0.42], [x + t * 3.1, 0.03, zz], [x + t * 3.1, 0.03, zz], [x + t * 1.7, 0.03, zz - t * 0.42]], tk, undefined, true); }
     }
+    b.lift = keep;
   }
   // 灯器は色が変わるので区画と別に持つ
   const lampOff = { g: new T.Color(0x04261c), y: new T.Color(0x2a1f02), r: new T.Color(0x2c0505) }, lampOn = { g: new T.Color(0x18ffb0), y: new T.Color(0xffc21a), r: new T.Color(0xff2418) };
@@ -1828,8 +1840,12 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     else if (s0 < 119) beds.push(['bed', s0, Math.min(s1, 119)]);
     if (!wst) { let p = Math.max(s0, 119); while (p < sT) { const st = isStreet(p); let q = p; while (q < sT && isStreet(q) === st) q = Math.min(sT, q + 10); beds.push([st ? 'bed' : 'ballast', p, q]); p = q; } }
     for (const [m, a, c] of beds) {
-      b.ribbon(m, a, c, -3.35, 3.35, m === 'bed' ? 0.015 : 0.06, '#fff', { u: [0, 1], v: m === 'bed' ? 0.16 : 0.18 });
-      for (const l of [LANE_LRT_MAIN, LANE_LRT_OPP]) for (const g of [-0.5335, 0.5335]) { const x = l + g, y = m === 'bed' ? 0.03 : 0.2; b.ribbon('paint', a, c, x - 0.085, x + 0.085, y - 0.006, '#34322f'); b.ribbon('rail', a, c, x - 0.036, x + 0.036, y + 0.004); if (m !== 'bed') { b.ribbon('rail', a, c, x - 0.036, x - 0.0361, 0.05, '#fff', { y1: y }); b.ribbon('rail', a, c, x + 0.036, x + 0.0361, y, '#fff', { y1: 0.05 }); } }
+      b.ribbon(m, a, c, -3.35, 3.35, 0, '#fff', { u: [0, 1], v: m === 'bed' ? 0.16 : 0.18, dy: bedUp });
+      const top = { dy: railUp };
+      for (const l of [LANE_LRT_MAIN, LANE_LRT_OPP]) for (const g of [-0.5335, 0.5335]) {
+        const x = l + g; b.ribbon('paint', a, c, x - 0.085, x + 0.085, -0.010, '#34322f', top); b.ribbon('rail', a, c, x - 0.036, x + 0.036, 0, '#fff', top);
+        if (m !== 'bed') { b.ribbon('rail', a, c, x - 0.036, x - 0.0361, -0.154, '#fff', { y1: -0.004, dy: railUp }); b.ribbon('rail', a, c, x + 0.036, x + 0.0361, -0.004, '#fff', { y1: -0.154, dy: railUp }); }
+      }
     }
     // 架線は線で描き、遠くでも途切れないようにする
     if (s0 < sT) for (const l of [LANE_LRT_MAIN, LANE_LRT_OPP]) { const q = []; for (let s = W0; ; s = Math.min(sT, s + 4)) { const p = sampleRoute(s, l + Math.sign(l) * isleOff(s)); q.push(new T.Vector3(p.x, p.y + 5.03, p.z)); if (s >= sT) break; } const g = new T.BufferGeometry().setFromPoints(q); grp.add(new T.Line(g, wireMat)); }
@@ -1852,7 +1868,9 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
       const inS = s => s >= A && s < Z, yo = yoto(ci) && !ov;
       const W1 = oneLane((A + Z) / 2), KX = W1 ? 9.05 : 12.25, FL = flushAt(A), EX = wst ? 6.0 : 5.5;
       const pavedW = isReal(ci) || wst ? 0 : zn === 'downtown' || zn === 'city' ? 330 : 0;
-      if (ov) overpass(b, grp, r, A, Z); else b.ribbon('asphalt', A, Z, -12.25, 12.25, 0, '#fff', { v: 0.15 });
+      if (ov) overpass(b, grp, r, A, Z); else if (wst) { // 軌道と車道で高さが違う所（東武宇都宮駅前の段丘）があるので、軌道敷と両側の車道を別の面にする
+        b.ribbon('asphalt', A, Z, -5.96, 5.96, 0, '#fff', { v: 0.15, rail: 1 }); for (const k of [-1, 1]) b.ribbon('asphalt', A, Z, k < 0 ? -12.25 : 5.96, k < 0 ? -5.96 : 12.25, 0, '#fff', { v: 0.15, ground: 1 });
+      } else b.ribbon('asphalt', A, Z, -12.25, 12.25, 0, '#fff', { v: 0.15 });
       if (pavedW) for (const k of [-1, 1]) b.ribbon('lot', A, Z, k < 0 ? -pavedW : 15.6, k < 0 ? -15.6 : pavedW, -0.05, '#c9c6be', { world: 1 });
       const gaps = ov ? [[A, Math.min(Z, OVER.c - 14)], [Math.max(A, OVER.c + 14), Z]].filter(g => g[1] > g[0]) : cutRange(A, Z, 8.2);
       for (const [p, q] of gaps) for (const k of [-1, 1]) {
@@ -1870,11 +1888,11 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
       }
       // 併用軌道の境目：段差のない黄色い線と反射びょう。柵・植え込み・縁石は置かない
       if (FL && !ov) for (const [p, q] of cutRange(A, Z, 12.4)) for (const k of [-1, 1]) { b.ribbon('paint', p, q, ...(k < 0 ? [-3.66, -3.50] : [3.50, 3.66]), 0.02, YEL); for (let s = Math.ceil(p / 10) * 10; s < q; s += 10) if (!midUse(s, k, 1)) { const M = frame(s + 5, k * 3.86); b.box('plain', M, 0, 0.022, 0, 0.16, 0.044, 0.11, '#d8d8d0', { all: 1 }); for (const e of [-1, 1]) b.quad('lamp', M, e > 0 ? [[0.082, 0.008, 0.045], [0.082, 0.008, -0.045], [0.082, 0.038, -0.045], [0.082, 0.038, 0.045]] : [[-0.082, 0.008, -0.045], [-0.082, 0.008, 0.045], [-0.082, 0.038, 0.045], [-0.082, 0.038, -0.045]], '#ffcf3a'); } }
-      if (FL && !ov) for (let s = Math.ceil((A - 40) / 100) * 100 + 40; s < Z - 6; s += 100) for (const k of [-1, 1]) if (s > A + 6 && !midUse(s, k, 7) && !nearCross(s, 21) && Math.abs(deckY(s)) < 0.02) { const q = new T.Mesh(noEntryG, noEntryMat()); q.applyMatrix4(frame(s, k * 4.72, 0.024).multiply(new T.Matrix4().makeRotationY(k < 0 ? -Math.PI / 2 : Math.PI / 2))); q.receiveShadow = true; grp.add(q); grp.userData.lod.fine.push(q); }
+      if (FL && !ov) for (let s = Math.ceil((A - 40) / 100) * 100 + 40; s < Z - 6; s += 100) for (const k of [-1, 1]) if (s > A + 6 && !midUse(s, k, 7) && !nearCross(s, 21) && Math.abs(deckY(s)) < 0.02) { const q = new T.Mesh(noEntryG, noEntryMat()); q.applyMatrix4(slopeF(s, k * 4.72, 0.024).multiply(new T.Matrix4().makeRotationY(k < 0 ? -Math.PI / 2 : Math.PI / 2))); q.receiveShadow = true; grp.add(q); grp.userData.lod.fine.push(q); }
       if (!FL || ov) for (const [p, q] of ov ? gaps : cutRange(A, Z, 12.4)) for (const k of [-1, 1]) b.ribbon('plain', p, q, ...(k < 0 ? [-3.5, -3.35] : [3.35, 3.5]), 0.10, CURB);
       for (let s = Math.ceil(A / 10) * 10; s < Z && !ov; s += 10) if (!nearCross(s, 13)) for (const k of [-1, 1]) {
-        const M = frame(s, k * 8.75); if (!W1) b.flat('paint', M, 0, 0.02, 0, 5, 0.14, WHITE);
-        if (FL) { if (!midUse(s, k, 5.4) && midUse(s, k, 9) && Math.abs(deckY(s)) < 0.02) { const Q = frame(s, k * 4.6); for (let i = -2; i < 3; i++) b.quad('paint', Q, [[i * 2 - 0.6, 0.02, 0.7], [i * 2 - 0.25, 0.02, 0.7], [i * 2 + 0.6, 0.02, -0.7], [i * 2 + 0.25, 0.02, -0.7]], WHITE, undefined, true); } continue; }
+        const M = slopeF(s, k * 8.75); if (!W1) b.flat('paint', M, 0, 0.02, 0, 5, 0.14, WHITE);
+        if (FL) { if (!midUse(s, k, 5.4) && midUse(s, k, 9) && Math.abs(deckY(s)) < 0.02) { const Q = slopeF(s, k * 4.6); for (let i = -2; i < 3; i++) b.quad('paint', Q, [[i * 2 - 0.6, 0.02, 0.7], [i * 2 - 0.25, 0.02, 0.7], [i * 2 + 0.6, 0.02, -0.7], [i * 2 + 0.25, 0.02, -0.7]], WHITE, undefined, true); } continue; }
         // 陽東〜平出：北側は車道との間に柵、南側は白い斜線
         if (yo) { if (k < 0) { for (const e of [-2.5, 2.5]) if (!midUse(s + e, k, 3) && !nearCross(s + e, 14.5)) b.inst('YT_Pipe', frame(s + e, -3.78)); } else if (!midUse(s, k, 5.4)) { const Q = frame(s, 4.55); for (let i = -1; i < 2; i++) b.quad('paint', Q, [[i * 3.33 - 1.25, 0.02, 0.92], [i * 3.33 - 0.25, 0.02, 0.92], [i * 3.33 + 1.25, 0.02, -0.92], [i * 3.33 + 0.25, 0.02, -0.92]], WHITE, undefined, true); } continue; }
         // 線路と車道の間：植栽帯（ホームと右折車線の前後以外）
@@ -2295,10 +2313,13 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
 
   // 測量の高さは屋根をならした値なので、軒までの高さへ直す
   const wallH = (H, d) => H ? clamp(H * 0.8, 2.8, 8) : d;
+  // 四角く描いた屋根が線路に張り出す建物は置かない
+  const overTrack = (s, u, x0, x1, z0, z1) => { for (let j = 0; j <= 16; j++) for (const [x, z] of [[x0 + (x1 - x0) * j / 16, z0], [x0 + (x1 - x0) * j / 16, z1], [x0, z0 + (z1 - z0) * j / 16], [x1, z0 + (z1 - z0) * j / 16]]) if (Math.abs(projS(x * u[0] - z * u[1], x * u[1] + z * u[0], s)[1]) < 4.4) { (overTrack.hits = overTrack.hits || new Set()).add(s); return true; } return false; };
   function realBuilding(b, grp, a, r) {
     const s = a[0], fl = a[1], P = orient(unpack(a, 2)), A = -areaOf(P); let bi = 0, bl = 0;
     outer(P, (p, q, L, u) => { if (L > bl) { bl = L; bi = u; } });
     const u = bi, pj = P.map(p => [p[0] * u[0] + p[1] * u[1], -p[0] * u[1] + p[1] * u[0]]), x0 = Math.min(...pj.map(p => p[0])), x1 = Math.max(...pj.map(p => p[0])), z0 = Math.min(...pj.map(p => p[1])), z1 = Math.max(...pj.map(p => p[1])), w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, X = cx * u[0] - cz * u[1], Z = cx * u[1] + cz * u[0], full = A / (w * d) > 0.86;
+    if (s > 3160 && overTrack(s, u, x0, x1, z0, z1)) return;
     const M = new T.Matrix4().makeRotationY(-Math.atan2(u[1], u[0])).setPosition(X, 0, Z).premultiply(RM), depotB = X > -60 && X < 12 && Z > 60;
     const q = sampleRoute(clamp(s, 0, ROUTE_LEN)), tx = q.x - RO[0] - X, tz = q.z - RO[1] - Z, side = -tx * u[1] + tz * u[0] > 0 ? 1 : -1, near = Math.hypot(tx, tz) < 52 && s < 3160;
     if (A < 45) { extrude(b, 'plain', P, 0, clamp(2.7 + r() * 0.5, a.H ? Math.min(a.H, 9) : 0, a.H || 9), ['#d9d6cd', '#b9b0a0', '#a9b3b6'][r() * 3 | 0], '#7f7d78'); return; }
@@ -2520,6 +2541,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     const V = P.map(p => projS(p[0], p[1], s)); if (V.some(([q, l]) => Math.abs(l) < (q > 10585 ? 16.2 : 6.2))) return; // 線路・大通りにかかる誤差は省く
     const pj = P.map(p => [p[0] * u[0] + p[1] * u[1], -p[0] * u[1] + p[1] * u[0]]), X0 = Math.min(...pj.map(p => p[0])), X1 = Math.max(...pj.map(p => p[0])), Z0 = Math.min(...pj.map(p => p[1])), Z1 = Math.max(...pj.map(p => p[1])), w = X1 - X0, d = Z1 - Z0, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2, X = cx * u[0] - cz * u[1], Z = cx * u[1] + cz * u[0], fill = A / (w * d);
     const M = new T.Matrix4().makeRotationY(-Math.atan2(u[1], u[0])).setPosition(X, 0, Z).premultiply(RM), [ps, lat] = projS(X, Z, s), al = Math.abs(lat), lift = sl ? Math.max(...V.map(v => terrainY(v[0]))) : 0, y0 = sl ? -2.5 : 0;
+    if (s < 10585 && overTrack(s, u, X0, X1, Z0, Z1)) return;
     if (sl) b.lift = () => lift;
     const q = sampleRoute(ps), tx = q.x - RO[0] - X, tz = q.z - RO[1] - Z, side = -tx * u[1] + tz * u[0] > 0 ? 1 : -1, mH = a.H || 0, ind = isPlant(s), name = E.N[i] && !SKIPN.test(E.N[i]) ? E.N[i] : null, far = al > 170;
     if (A < 45) extrude(b, 'corr', P, y0, clamp(2.6 + r() * 0.8, mH ? Math.min(mH, 9) : 0, mH || 9), pick(r, ['#d9d6cd', '#b9b0a0', '#a9b3b6', '#c7cfc9']), '#7f7d78');
@@ -2842,7 +2864,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   const mmCanvas = document.getElementById('minimap');
   const mmCtx = mmCanvas.getContext('2d');
   // 西側の区画を組み立てる部品（js/west.js）
-  if (WD) WESTG = window.LRT_WEST({ T, clamp, WD, WEST, WEND, CH, STATIONS, PLT, KIND, MAT, tier: () => Q.tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, midUse, isleOff, wAt, YEL, WHITE, CARCOL });
+  if (WD) WESTG = window.LRT_WEST({ T, clamp, WD, WEST, WEND, CH, STATIONS, PLT, KIND, MAT, tier: () => Q.tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, midUse, isleOff, railK, wAt, YEL, WHITE, CARCOL });
   let mmPts = [], minX, maxX, minZ, maxZ; // 走っている系統の範囲だけを大きく描く。
   function mmFit(a, z) { mmPts = []; minX = minZ = 1e9; maxX = maxZ = -1e9; for (let s = a; ; s = Math.min(z, s + 50)) { const p = sampleRoute(s); mmPts.push(p); minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); if (s >= z) break; } }
 
@@ -3069,7 +3091,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         vec3 c = texture2D(tDep, uv).x > 0.99999 ? texture2D(inputBuffer, uv).rgb + texture2D(tBl, uv).rgb * uBl * 0.5 : inputColor.rgb;
         c = clamp(c, 0.0, 1.0); c = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         c *= uTint; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, uSat); c = mix(c, c * c * (3.0 - 2.0 * c), uCon);
-        vec2 v = uv - 0.5; c *= 1.0 - dot(v, v) * 0.38;
+        vec2 v = uv - 0.5; v.y = min(v.y, 0.0); c *= 1.0 - dot(v, v) * 0.38;
         c += (fract(sin(dot(gl_FragCoord.xy + uT, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
         outputColor = vec4(clamp(c, 0.0, 1.0), 1.0);
       }`, { blendFunction: PP.BlendFunction.SRC, uniforms: new Map([['tDep', U(null)], ['tBl', U(bloom.texture)], ['uBl', U(0)], ['uSat', U(1)], ['uCon', U(0)], ['uT', U(0)], ['uTint', U(new T.Vector3(1, 1, 1))]]) }); }
@@ -3501,7 +3523,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   const OPP_NEAR = 200;
   function oppReset() { OPP.done = OPP.at = -1; OPP.t = 0; OPP.open = false; OPP.prog = 0; OPP.set = -1; OPP.crew.forEach(p => { p.mesh.visible = false; p.path = null; }); }
   // ホーム上の点。along=進行方向の位置, out=ドアの線からホーム奥への距離
-  function doorPt(sc, od, along, out) { const s = sc + od * along, p = sampleRoute(s, isIsle(sc) ? -od * (1.75 + isleOff(s) - 1.45 - out) : -od * (3.2 + out)); return new T.Vector3(p.x, p.y + 0.33, p.z); }
+  function doorPt(sc, od, along, out) { const s = sc + od * along, p = sampleRoute(s, isIsle(sc) ? -od * (1.75 + isleOff(s) - 1.45 - out) : -od * (3.2 + out)); return new T.Vector3(p.x, p.y + 0.33 + 0.17 * railK(s), p.z); }
   const DOOR_AT = TRAIN3 ? [10.45, 3.75, -6.23, -10.45] : [8.4, 2.4, -2.4, -8.4]; // 編成の中心から見たドアの位置（前から）
   // 乗る人：ドアの脇で待って中へ。降りる人：先に出て、ホームを歩いて立ち止まる
   function crewSet(crew, sc, od, seed) {
@@ -3753,7 +3775,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     cabCams(t);
   }
   // 動作確認用（URL に ?debug を付けたときだけ）
-  if (/[?&]debug\b/.test(location.search)) window.__LRT = { GAME, OWN, WALK, heroTrain, oppTrain, renderer, scene, camera, controls, snapCam, setEnv, SIGT, XROAD, projS, RO, unpack, XC, turnPath, crossPath, PLAT, BAY, phaseAt, setDir: d => { if (GAME.dir !== d) document.getElementById('btn-dir').click(); }, startRoute, useRoute, gradeAt, WD, WEST, WESTG, railY, terrainY, deckY, E0, walkGo, walkView, walkEnter, walkLeave, setNotch, toggleDoors, signals, trafficCars, chunks, Q, STATIONS, MAT, ENV, applyTier, T, sampleRoute, poleLat, nearCross, nearX, ROUTE_LEN, LIMIT_ZONES, lineCap, get ready() { return BOOT.done; } };
+  if (/[?&]debug\b/.test(location.search)) window.__LRT = { GAME, OWN, WALK, heroTrain, oppTrain, renderer, scene, camera, controls, snapCam, setEnv, SIGT, XROAD, projS, RO, unpack, XC, turnPath, crossPath, PLAT, BAY, phaseAt, setDir: d => { if (GAME.dir !== d) document.getElementById('btn-dir').click(); }, startRoute, useRoute, gradeAt, MAT, railUp, surfY, isStreet, isleOff, edgeOut, overTrack, WD, WEST, WESTG, railY, terrainY, deckY, E0, walkGo, walkView, walkEnter, walkLeave, setNotch, toggleDoors, signals, trafficCars, chunks, Q, STATIONS, MAT, ENV, applyTier, T, sampleRoute, poleLat, nearCross, nearX, ROUTE_LEN, LIMIT_ZONES, lineCap, get ready() { return BOOT.done; } };
   // 路線の選択：起動したときと、右上の「路線」ボタンで開く。URL の ?route=west|all|east（&rev=1 で逆向き）でも選べる
   {
     const M = document.getElementById('route-menu'), open = v => { M.hidden = !v; }, q = new URLSearchParams(location.search), k = q.get('route');

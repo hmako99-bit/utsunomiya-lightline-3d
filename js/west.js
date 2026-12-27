@@ -1,7 +1,7 @@
 // 西側（JR宇都宮駅をまたぐ高架 → 大通り → 大谷街道 → 大谷資料館）の区画を組み立てる。
 // 路線の座標は s=-u（u=宇都宮駅東口から西への距離）。横位置 lat は + が下り（芳賀方面）の右手＝大谷へ向かう電車の左手
 window.LRT_WEST = ctx => {
-  const { T, clamp, WD, WEST, WEND, CH, STATIONS, KIND, MAT, tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, isleOff, wAt, YEL, WHITE, CARCOL } = ctx;
+  const { T, clamp, WD, WEST, WEND, CH, STATIONS, KIND, MAT, tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, isleOff, railK, wAt, YEL, WHITE, CARCOL } = ctx;
   const SP = WD.spot, SCEN = -8450, CONC = '#c9c5bb', CONC2 = '#a9a59b', RY = a => new T.Matrix4().makeRotationY(a), has = k => !!KIND[k];
   const HALL = [-313, -250], isle = s => s < -9640;
 
@@ -119,10 +119,10 @@ window.LRT_WEST = ctx => {
   // --- 07 東武宇都宮駅前の段丘：軌道だけ緩い勾配に保ち、車道との段差を擁壁で受ける ---
   function terrace(b, A, Z) {
     A = Math.max(A, -2330); Z = Math.min(Z, -1860); if (Z <= A) return; const X = 5.96;
-    for (const k of [-1, 1]) for (const [p, q] of [[A, Math.min(Z, -2126)], [Math.max(A, -2102), Z]]) {
+    for (const k of [-1, 1]) for (const [p, q, x] of [[A, Math.min(Z, -2126)], [Math.max(A, -2126), Math.min(Z, -2102), 1], [Math.max(A, -2102), Z]]) {
       if (q <= p) continue; const lo = s => Math.min(railY(s), terrainY(s)) - 0.02, hi = s => Math.max(railY(s), terrainY(s)), st = s => railY(s) - terrainY(s);
-      wall(b, 'plain', p, q, k * X, lo, hi, '#b9b5aa', k, 4); wall(b, 'plain', p, q, k * X, lo, hi, '#b9b5aa', -k, 4);
-      const N = steps(p, q, 4); for (let i = 0; i < N.length - 1; i++) { const s = N[i], e = N[i + 1]; if (Math.max(Math.abs(st(s)), Math.abs(st(e))) < 0.12) continue; const c = [at(s, k * (X - 0.14), hi(s) + 0.14), at(s, k * (X + 0.14), hi(s) + 0.14), at(e, k * (X + 0.14), hi(e) + 0.14), at(e, k * (X - 0.14), hi(e) + 0.14)]; b.quad('plain', null, k > 0 ? c : c.reverse(), '#d8d5cb', undefined, true); for (const d of [-0.14, 0.14]) { const f = Math.sign(d), Y = [hi(s) - 0.02, hi(e) - 0.02, hi(e) + 0.14, hi(s) + 0.14], l = k * X + d, V = [at(s, l, Y[0]), at(e, l, Y[1]), at(e, l, Y[2]), at(s, l, Y[3])]; b.quad('plain', null, f > 0 ? V : [V[1], V[0], V[3], V[2]], '#cbc8bd'); } }
+      for (const e of [k, -k]) wall(b, x ? 'asphalt' : 'plain', p, q, k * X, lo, hi, x ? '#fff' : '#b9b5aa', e); if (x) continue; // 交差点の中は笠石を置かず、すき間だけふさぐ
+      const N = steps(p, q, 5); for (let i = 0; i < N.length - 1; i++) { const s = N[i], e = N[i + 1]; if (Math.max(Math.abs(st(s)), Math.abs(st(e))) < 0.12) continue; const c = [at(s, k * (X - 0.14), hi(s) + 0.14), at(s, k * (X + 0.14), hi(s) + 0.14), at(e, k * (X + 0.14), hi(e) + 0.14), at(e, k * (X - 0.14), hi(e) + 0.14)]; b.quad('plain', null, k > 0 ? c : c.reverse(), '#d8d5cb', undefined, true); for (const d of [-0.14, 0.14]) { const f = Math.sign(d), Y = [hi(s) - 0.02, hi(e) - 0.02, hi(e) + 0.14, hi(s) + 0.14], l = k * X + d, V = [at(s, l, Y[0]), at(e, l, Y[1]), at(e, l, Y[2]), at(s, l, Y[3])]; b.quad('plain', null, f > 0 ? V : [V[1], V[0], V[3], V[2]], '#cbc8bd'); } }
       for (let s = Math.ceil(p / 2.5) * 2.5; s < q - 2.5; s += 2.5) if (Math.abs(st(s)) > 0.4 && Math.abs(st(s + 2.5)) > 0.4 && !STATIONS.some(t => t.sd.some((d, i) => (i ? 1 : -1) === k && Math.abs(d - s) < 19))) { const a = at(s, k * X, hi(s) + 0.14), c = at(s + 2.5, k * X, hi(s + 2.5) + 0.14), M = frame(s + 1.25, k * X); M.elements[13] = (a[1] + c[1]) / 2; M.multiply(new T.Matrix4().makeRotationZ(Math.atan((c[1] - a[1]) / 2.5))); b.inst('Rail', M); }
     }
   }
@@ -197,11 +197,11 @@ window.LRT_WEST = ctx => {
 
   // --- 18 大谷資料館：1面2線の島式ホームと車止め ---
   function isleStation(b, st, grp, r) {
-    const sm = stationSign(st); grp.userData.own.push(sm); const S = st.sd[0], L = 31, w = 5.3, M = frame(S, 0), tw = (s, d) => d * (1.75 + isleOff(s)); // 線路の中心
-    b.box('plain', M, 0, 0.16, 0, L, 0.32, w, '#c9c7c0', { all: 1 }); b.flat('pave', M, 0, 0.325, 0, L, w - 0.02, '#ece7da', 0.35);
+    const sm = stationSign(st); grp.userData.own.push(sm); const S = st.sd[0], L = 31, w = 5.3, up = 0.17 * railK(S), M = frame(S, 0, up), tw = (s, d) => d * (1.75 + isleOff(s)); // 線路の中心
+    b.box('plain', M, 0, 0.16 - up / 2, 0, L, 0.32 + up, w, '#c9c7c0', { all: 1 }); b.flat('pave', M, 0, 0.325, 0, L, w - 0.02, '#ece7da', 0.35);
     for (const k of [-1, 1]) { b.flat('tactdot', M, 0, 0.33, k * (w / 2 - 0.42), L, 0.3, YEL, 1 / 0.3); b.flat('paint', M, 0, 0.33, k * (w / 2 - 0.06), L, 0.09, WHITE); }
-    b.quad('pave', M, [[L / 2 + 5, 0.02, 1.4], [L / 2 + 5, 0.02, -1.4], [L / 2, 0.32, -1.4], [L / 2, 0.32, 1.4]], '#e6e1d6', [[0, 0], [0.6, 0], [0.6, 0.8], [0, 0.8]], true);
-    b.quad('pave', M, [[-L / 2 - 5, 0.02, -1.4], [-L / 2 - 5, 0.02, 1.4], [-L / 2, 0.32, 1.4], [-L / 2, 0.32, -1.4]], '#e6e1d6', [[0, 0], [0.6, 0], [0.6, 0.8], [0, 0.8]], true);
+    b.quad('pave', M, [[L / 2 + 5, 0.02 - up, 1.4], [L / 2 + 5, 0.02 - up, -1.4], [L / 2, 0.32, -1.4], [L / 2, 0.32, 1.4]], '#e6e1d6', [[0, 0], [0.6, 0], [0.6, 0.8], [0, 0.8]], true);
+    b.quad('pave', M, [[-L / 2 - 5, 0.02 - up, -1.4], [-L / 2 - 5, 0.02 - up, 1.4], [-L / 2, 0.32, 1.4], [-L / 2, 0.32, -1.4]], '#e6e1d6', [[0, 0], [0.6, 0], [0.6, 0.8], [0, 0.8]], true);
     const sh = (mat, ww, h, x, y, z, ry) => { const q = new T.Mesh(planeG, mat); q.applyMatrix4(M.clone().multiply(TT(x, y, z)).multiply(RY(ry)).multiply(new T.Matrix4().makeScale(ww, h, 1))); grp.add(q); };
     for (const e of [-1, 1]) { const X = e * 6; if (has('Shelter')) { b.inst('Shelter', M.clone().multiply(TT(X, 0, -0.95))); b.inst('Shelter', M.clone().multiply(TT(X, 0, 0.95)).multiply(RY(Math.PI))); } for (const f of [0, 1]) sh(sm, 2.55, 0.44, X, 2.585, f ? 0.12 : -0.12, f ? 0 : Math.PI); sh(wayMat[2], 1.44, 0.32, X + e * 5.6, 2.6, 0, e * Math.PI / 2); }
     if (has('Kiosk')) b.inst('Kiosk', M.clone().multiply(TT(13.2, 0, 0))); for (let i = 0; i < 7; i++) person(b, M.clone().multiply(TT(-11 + i * 3.6, 0.32, (r() - 0.5) * 2.4)).multiply(RY(r() * 6.3)), 0, 0, r);
