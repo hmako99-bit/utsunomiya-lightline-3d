@@ -1,9 +1,10 @@
 // 音：Tone.js 15.1.22（assets/vendor）で、走行音・警笛・ドア・きしみ・雨上がりの環境音を鳴らす。
 // 車内放送・メロディー・ドアチャイムは実際に録音した音（sound-data.js）を同じ出口から流す。
+// 西側の駅名放送とドアの開閉音は assets/audio/west_voice.mp3（頭出しは voice-data.js、scripts/build_voice.py で作る）。
 // ブラウザの自動再生の決まりに合わせ、利用者が最初に触れるまで AudioContext は作らない。
 (() => {
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-  const DATA = window.LRT_SOUND, A = window.LRT_AUDIO = { ready: false, on: true, buf: null, busy: 0, played: [], dbg: {} };
+  const DATA = window.LRT_SOUND, REC = window.LRT_VOICE, A = window.LRT_AUDIO = { ready: false, on: true, buf: null, rec: null, busy: 0, played: [], dbg: {} };
   let T, N, loading = false, voice = [], at = 0, dist = null, fail = false;
   window.TONE_SILENCE_LOGGING = true;
 
@@ -57,7 +58,12 @@
     const free = setTimeout(() => { waking = false; }, 1500); // 許可が下りなければ、次の操作でやり直す
     Promise.resolve(A.ctx.resume()).then(() => { clearTimeout(free); waking = false; if (N || A.ctx.state !== 'running') return; build(); A.ready = true; load(); }).catch(e => { fail = true; console.warn('音を準備できませんでした', e); });
   };
+  function loadRec(left) {
+    if (!REC || A.rec || location.protocol === 'file:') return;
+    fetch(REC.src).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => T.getContext().decodeAudioData(b)).then(b => { A.rec = new T.ToneAudioBuffer(b); }).catch(e => left ? setTimeout(loadRec, 1500, left - 1) : console.warn('西側の放送を読み込めませんでした', e)); // チャイムだけで続ける
+  }
   function load() {
+    loadRec(2);
     if (!DATA || loading) return; loading = true; const s = atob(DATA.b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
     T.getContext().decodeAudioData(a.buffer).then(b => {
       A.buf = new T.ToneAudioBuffer(b);
@@ -69,7 +75,8 @@
 
   // --- 録音した音 ---
   A.clip = (k, after = 0, g = 1, isVoice = false) => {
-    if (!A.buf || !A.on) return 0; const [p, l] = DATA.pos[k], t = T.immediate() + after, h = gain(g, N.clips), q = new T.ToneBufferSource({ url: A.buf, fadeOut: 0.02, onended: () => setTimeout(() => { voice = voice.filter(x => x !== q); q.dispose(); h.dispose(); }, 60) }).connect(h); q.start(t, p, l + 0.05);
+    const own = REC && REC.pos[k], src = own ? A.rec : A.buf; if (!src || !A.on) return 0;
+    const [p, l] = own || DATA.pos[k], t = T.immediate() + after, h = gain(g, N.clips), q = new T.ToneBufferSource({ url: src, fadeOut: 0.02, onended: () => setTimeout(() => { voice = voice.filter(x => x !== q); q.dispose(); h.dispose(); }, 60) }).connect(h); q.start(t, p, l + 0.05);
     if (isVoice) { voice.push(q); A.busy = Math.max(A.busy, t + l); } A.played.push(k); if (A.played.length > 40) A.played.shift(); return l;
   };
   A.hush = () => { voice.forEach(q => { try { q.stop(T.immediate()); } catch { /* もう止まっている */ } }); voice = []; A.busy = 0; };
@@ -86,6 +93,13 @@
   const TUNE = { PERFECT: [[523.3, 0], [659.3, 0.09], [784, 0.18], [1046.5, 0.27], [1318.5, 0.40], [1568, 0.40], [2093, 0.56]], GREAT: [[523.3, 0], [659.3, 0.1], [784, 0.2], [1046.5, 0.32], [1318.5, 0.32]], GOOD: [[523.3, 0], [659.3, 0.12], [784, 0.24]], OVER: [[440, 0], [349.2, 0.17], [293.7, 0.34]] };
   A.rank = play((t, k) => { A.played.push('rank-' + k); N.jingle.set({ oscillator: { type: 'triangle' } }); TUNE[k].forEach(([f, d]) => N.jingle.triggerAttackRelease(f, 0.3, t + d, k === 'OVER' ? 0.55 : 0.85)); if (k === 'PERFECT') [2093, 2637, 3136].forEach((f, i) => N.bell.triggerAttackRelease(f, 0.5, t + 0.62 + i * 0.07, 0.5)); });
   // プラグドア：外へ押し出す音 → すべる音 → 止まる音（閉じるときは逆順で、最後にはまり込む）
+  // ドアの実録音。開け閉めを続けて押したら、鳴っている方を短く絞って止めてから新しい方を鳴らす
+  let doorQ = null;
+  A.doorRec = (open, after) => {
+    if (!A.on || !A.ready || !A.rec) return false; const [p, l] = REC.pos[open ? 'dopen' : 'dclose'], h = gain(0.72, N.clips), t = T.immediate() + after;
+    if (doorQ) try { doorQ.stop(T.immediate()); } catch { /* もう止まっている */ }
+    const q = doorQ = new T.ToneBufferSource({ url: A.rec, fadeOut: 0.03, onended: () => { if (doorQ === q) doorQ = null; setTimeout(() => { q.dispose(); h.dispose(); }, 50); } }).connect(h); q.start(t, p, l); A.played.push(open ? 'dopen' : 'dclose'); A.dbg.door = t; return true;
+  };
   let doorEnd = 0; // 続けて開け閉めしても、前の音が鳴り終わってから次を鳴らす
   A.door = play((t, open, g = 1, after = 0) => {
     t = Math.max(t + after, doorEnd); doorEnd = t + 1.75; const F = N.doorF.frequency, m = N.doorM, d = 1.45; A.played.push(open ? 'door+' : 'door-'); if (open) N.latch.triggerAttackRelease(92, 0.06, t, 0.5 * g); N.slide.triggerAttackRelease(d, t + 0.10, 0.8 * g);

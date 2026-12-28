@@ -735,7 +735,7 @@ vec3 roomAt(vec2 uv){ vec3 V = cameraPosition - vWP, N = normalize(vWN), Tn = no
   // 背の低い植栽や縁石は視界を遮らないので、近づいても透かさない
   IM.low = MAT.plain.clone(); IM.lowMetal = MAT.metal.clone(); IM.lowLeaf = softLeaf(MAT.leaf.clone());
   const nearU = { value: 0 };
-  for (const k of ['plain', 'metal', 'gloss', 'lamp', 'leaf', 'folk']) { const m = IM[k], f = m.onBeforeCompile, key = k === 'leaf' ? 'leafN' : k === 'folk' ? 'folkN' : 'nearN'; m.onBeforeCompile = (sh, rr) => { f.call(m, sh, rr); sh.uniforms.uNear = nearU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(11.0, 15.5, length(vViewPosition)); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }; m.customProgramCacheKey = () => key; }
+  for (const k of ['plain', 'metal', 'gloss', 'lamp', 'leaf', 'folk']) { const m = IM[k], f = m.onBeforeCompile, key = k === 'leaf' ? 'leafN' : k === 'folk' ? 'folkN' : 'nearN'; m.onBeforeCompile = (sh, rr) => { f.call(m, sh, rr); if (k === 'folk') { sh.uniforms.uNear = nearU; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nif (uNear > 0.5 && length((modelViewMatrix * instanceMatrix[3]).xyz) < 14.2) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#endif'); return; } sh.uniforms.uNear = nearU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(13.4, 13.9, length(vViewPosition)); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }; m.customProgramCacheKey = () => key; }
   IM.off = new T.MeshStandardMaterial({ color: col('#d9dee2'), roughness: 0.15, metalness: 0.1 }); IM.offRed = new T.MeshStandardMaterial({ color: col('#8d1414'), roughness: 0.25 });
   // 使い込まれた小物：色を少し褪せさせ、面ごとに汚れと粗さのむらを付ける。金属は塗装の柱と、めっき・ステンレスの地肌を分ける
   const chain = (m, fn, key) => { const f = m.onBeforeCompile, k = m.customProgramCacheKey(); m.onBeforeCompile = (sh, rr) => { f.call(m, sh, rr); fn(sh); }; m.customProgramCacheKey = () => k + key; };
@@ -847,8 +847,26 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   for (const f of ['catenary_pole', 'signals', 'passenger', 'bridge_parts', 'streetscape']) for (const k in GLB[f]) if (!/^(Walk|Sit|Strap)_/.test(k)) regKind(k, GLB[f][k], f === 'streetscape' ? { LRT_Plain: IM.low, LRT_Metal: IM.lowMetal, LRT_Leaf: IM.lowLeaf } : {});
   const HERO3 = !!GLB.buildings_hero, LM3 = !!GLB.landmarks;
   if (GLB.yoto) for (const k in GLB.yoto) if (!GLB.yoto[k].prims.some(p => p.m === 'LRT_HWall')) regKind(k, GLB.yoto[k]);
-  const SOLO = { LRT_Net: 'net', LRT_Rock: 'rock', LRT_Light: 'glow', LRT_Pane: 'glassPane' };
-  for (const f of ['buildings_hero', 'landmarks', 'yoto', 'jr_station_crossing', 'oya_scenery', 'west_town']) for (const k in GLB[f]) if (!KIND[k]) { // 素材ごとの形を1つにつなぎ、種類は uv.x に書く
+  const SOLO = { LRT_Net: 'net', LRT_Rock: 'rock', LRT_Light: 'glow', LRT_Pane: 'glassPane', LRT_Conc: 'conc' };
+  // 打ち放しコンクリート：動画版の素材を 3.6m 角に焼いた画像（色・法線・粗さ）を、面の向きに合わせて貼る
+  IM.conc = IM.plain; const CONC3 = GLB.jr_portal && GLB.jr_portal.JR_Portal && (GLB.jr_portal.JR_Portal.prims.find(p => p.m === 'LRT_Conc' && p.src) || {}).src;
+  if (CONC3) { const m = IM.conc = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.55 }), X = [CONC3.map, CONC3.normalMap, CONC3.roughnessMap]; for (const t of X) { t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.anisotropy = 4; t.needsUpdate = true; }
+    m.onBeforeCompile = sh => { ['cqC', 'cqN', 'cqR'].forEach((k, i) => { sh.uniforms[k] = { value: X[i] }; });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCP, vCN;').replace('#include <project_vertex>', `#include <project_vertex>
+{ vCP = position; vCN = normal;
+#ifdef USE_INSTANCING
+ vCP *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vCP += floor(fract(instanceMatrix[3].xyz * 0.37) * 4.0) * 1.8 * step(0.0, -position.y * position.y + 4.0);
+#endif
+}`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCP, vCN; uniform sampler2D cqC, cqN, cqR; vec2 cqU, cqX, cqY;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 a = abs(vCN), dx = dFdx(vCP) / 3.6, dy = dFdy(vCP) / 3.6, p = vCP / 3.6; if (a.y > 0.7) { cqU = p.xz; cqX = dx.xz; cqY = dy.xz; } else if (a.x > a.z) { cqU = p.zy; cqX = dx.zy; cqY = dy.zy; } else { cqU = p.xy; cqX = dx.xy; cqY = dy.xy; }
+  diffuseColor.rgb *= 2.0 * ${CONC3.map.encoding === T.sRGBEncoding ? 'sRGBToLinear(textureGrad(cqC, cqU, cqX, cqY)).rgb' : 'textureGrad(cqC, cqU, cqX, cqY).rgb'}; }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = textureGrad(cqR, cqU, cqX, cqY).g;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 n = textureGrad(cqN, cqU, cqX, cqY).xyz * 2.0 - 1.0, q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 fl = 1.0 - 2.0 * mod(floor(cqU), 2.0); n.xy *= 1.3 * fl; float d = cqX.x * cqY.y - cqX.y * cqY.x; vec3 S = (q0 * cqY.y - q1 * cqX.y) * sign(d), U = (q1 * cqX.x - q0 * cqY.x) * sign(d); float l = max(dot(S, S), dot(U, U)); if (l > 0.0) normal = normalize((S * n.x + U * n.y) / sqrt(l) + normal * n.z); }`); }; m.customProgramCacheKey = () => 'conc'; }
+  if (GLB.jr_portal) for (const k in GLB.jr_portal) regKind(k, GLB.jr_portal[k], { LRT_Conc: IM.conc, LRT_Lamp: IM.glow });
+  for (const f of ['buildings_hero', 'landmarks', 'yoto', 'jr_station_crossing', 'oya_scenery', 'west_town', 'west_center']) for (const k in GLB[f]) if (!KIND[k]) { // 素材ごとの形を1つにつなぎ、種類は uv.x に書く
     const X = GLB[f][k].prims.filter(p => SOLO[p.m]), P = GLB[f][k].prims.filter(p => !SOLO[p.m]), XK = X.map(p => ({ g: p.g, m: IM[SOLO[p.m]], cast: p.m === 'LRT_Rock', tint: false, leaf: false })); if (!P.length) { KIND[k] = XK; continue; } const T1 = { LRT_HGlass: 6, LRT_Lamp: 7, LRT_Letter: 8 }, nv = P.reduce((t, p) => t + p.g.attributes.position.count, 0), ni = P.reduce((t, p) => t + p.g.index.count, 0), o = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), color: new Float32Array(nv * 3), uv: new Float32Array(nv * 2) }, ix = new Uint32Array(ni), g = new T.BufferGeometry(); let v = 0, i = 0;
     for (const p of P) { const a = p.g.attributes, n = a.position.count; for (const q of ['position', 'normal', 'color', 'uv']) o[q].set(a[q].array, v * a[q].itemSize); if (p.m !== 'LRT_HWall') for (let j = 0; j < n; j++) o.uv[(v + j) * 2] = (T1[p.m] ?? 2) / 8; for (let j = 0; j < p.g.index.count; j++) ix[i + j] = p.g.index.array[j] + v; v += n; i += p.g.index.count; p.g.dispose(); }
     for (const q in o) g.setAttribute(q, new T.BufferAttribute(o[q], q === 'uv' ? 2 : 3)); g.setIndex(new T.BufferAttribute(ix, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); KIND[k] = [{ g, m: f === 'yoto' || /^LM_Kinder/.test(k) ? IM.bldgN : IM.bldg, cast: true, tint: true, leaf: false }, ...XK];
@@ -907,6 +925,17 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vIn; uniform float uCabin;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (min(diffuseColor.rgb, vec3(0.30)) + 0.012) * vec3(1.0, 0.96, 0.9) * uCabin * step(abs(vIn.z), 1.245) * step(0.40, vIn.y) * step(vIn.y, 3.3) * step(vIn.x, 4.12);');
   }; m.customProgramCacheKey = () => 'cabin'; return m; };
   const TM = { plain: inside(MAT.plain.clone()), metal: inside(MAT.metal.clone()), gloss: MAT.gloss.clone() }; TM.gloss.side = T.DoubleSide; flake(TM.gloss, '0.10', 'flakeG'); aged(TM.metal, 1, 1);
+  // 車体の塗装：動画版の素材を焼いた画像（色のむら・継ぎ目／遮蔽・透明層の粗さ・汚れ／法線）を、黄色と黒の両方に重ねる
+  const SKIN = TRAIN3 && (() => { for (const k in GLB.car_end) for (const p of GLB.car_end[k].prims) if (p.src && p.src.map && p.src.roughnessMap && p.src.normalMap) return p.src; return null; })();
+  if (SKIN) { for (const t of [SKIN.map, SKIN.roughnessMap, SKIN.normalMap]) t.anisotropy = 4;
+    for (const [m, dirt] of [[germanPaintMat, '0.80'], [oppPaintMat, '0.80'], [TM.gloss, '0.55']]) { m.map = SKIN.map; m.roughnessMap = SKIN.roughnessMap; m.normalMap = SKIN.normalMap; m.normalScale.copy(SKIN.normalScale); m.clearcoatRoughness = 0.35;
+      chain(m, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec3 skO = texture2D(roughnessMap, vUv).rgb;')
+        .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.060, 0.051, 0.042), skO.b * ${dirt});`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + 0.25 * skO.b;')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec3 skN = normal;')
+        .replace('#include <clearcoat_normal_fragment_begin>', 'vec3 clearcoatNormal = skN;')
+        .replace('#include <lights_physical_fragment>', T.ShaderChunk.lights_physical_fragment.replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = clearcoatRoughness * skO.g; material.clearcoat *= 1.0 - 0.5 * skO.b;'))
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= skO.r; reflectedLight.indirectSpecular *= mix(1.0, skO.r, 0.65);'); }, 'skin' + dirt); } }
   const lensMat = new T.MeshStandardMaterial({ color: col('#dfe8ec'), metalness: 0, roughness: 0.04, transparent: true, opacity: 0.10, envMapIntensity: 2.0, depthWrite: false }); lensMat.onBeforeCompile = glassMat.onBeforeCompile; lensMat.customProgramCacheKey = () => 'tglass3';
   function syncTrain(mode) { for (const k in TM) { TM[k].roughness = MAT[k].roughness; TM[k].envMapIntensity = MAT[k].envMapIntensity; } cabinU.value = { day: 0.38, rain: 0.95, sunset: 0.75, night: 0.95 }[mode]; }
   // 乗客 [x, z, 立つか, 向き]。座席・つり革の位置は build_train.py の客室に合わせてある
@@ -1610,13 +1639,13 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   const lensG = new T.CircleGeometry(0.17, 18).rotateY(-Math.PI / 2);
   // LED の粒が並んだレンズ。色は素材側で変える
   const ledDots = (() => { const [c, x] = makeCanvas(128, 128); x.fillStyle = '#3a3a3a'; x.fillRect(0, 0, 128, 128); for (let i = 0; i < 11; i++) for (let j = 0; j < 11; j++) { const u = (i + 0.5 + (j % 2) * 0.5) * 11.6, v = (j + 0.5) * 11.6, g = x.createRadialGradient(u, v, 0, u, v, 6.4); g.addColorStop(0, '#fff'); g.addColorStop(0.55, '#e4e4e4'); g.addColorStop(1, 'rgba(120,120,120,0)'); x.fillStyle = g; x.fillRect(u - 7, v - 7, 14, 14); } return toTex(c, false); })();
-  const lampMat = () => { const m = new T.MeshBasicMaterial({ map: ledDots }); m.onBeforeCompile = sh => { sh.uniforms.uNear = nearU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(11.0, 15.5, 1.0 / gl_FragCoord.w); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }; m.customProgramCacheKey = () => 'lampN'; return m; };
+  const lampMat = () => { const m = new T.MeshBasicMaterial({ map: ledDots }); m.onBeforeCompile = sh => { sh.uniforms.uNear = nearU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(13.4, 13.9, 1.0 / gl_FragCoord.w); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }; m.customProgramCacheKey = () => 'lampN'; return m; };
   const arrowG = (() => { const S = new T.Shape(); [[-0.045, -0.13], [0.045, -0.13], [0.045, 0.02], [0.12, 0.02], [0, 0.15], [-0.12, 0.02], [-0.045, 0.02]].forEach(([u, v], i) => i ? S.lineTo(u, v) : S.moveTo(u, v)); const g = new T.ShapeGeometry(S), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 2.4 + 0.5, u.getY(i) * 2.4 + 0.5); return g.rotateY(-Math.PI / 2); })();
   // 1つの交差点の灯器をまとめて1回で描く。灯ごとの番号 slot で色を引き、消えている灯は描かない
   // 0-2 車 青黄赤 / 3-5 車の青矢印 ←↑→ / 6-8 電車 赤・黄・黄矢印（専用軌道は 8 が青） / 9-11 交差道路 青黄赤
-  const sigMat = () => { const uL = { value: Array.from({ length: 12 }, () => new T.Vector3(-1, 0, 0)) }, m = new T.MeshBasicMaterial({ map: ledDots }); m.uL = uL; m.onBeforeCompile = sh => { sh.uniforms.uNear = nearU; sh.uniforms.uL = uL; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float slot; uniform vec3 uL[12]; varying vec3 vL;').replace('#include <project_vertex>', '#include <project_vertex>\nvL = uL[int(slot + 0.5)]; if (vL.x < 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear; varying vec3 vL;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vL;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(11.0, 15.5, 1.0 / gl_FragCoord.w); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }; m.customProgramCacheKey = () => 'sigL'; return m; };
+  const sigMat = () => { const uL = { value: Array.from({ length: 12 }, () => new T.Vector3(-1, 0, 0)) }, m = new T.MeshBasicMaterial({ map: ledDots }); m.uL = uL; m.onBeforeCompile = sh => { sh.uniforms.uNear = nearU; sh.uniforms.uL = uL; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float slot; uniform vec3 uL[12]; varying vec3 vL;').replace('#include <project_vertex>', '#include <project_vertex>\nvL = uL[int(slot + 0.5)]; if (vL.x < 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear; varying vec3 vL;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vL;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(13.4, 13.9, 1.0 / gl_FragCoord.w); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }; m.customProgramCacheKey = () => 'sigL'; return m; };
   const LAMPC = { g: [0.14, 2.2, 1.42], y: [2.7, 1.5, 0.14], r: [2.8, 0.22, 0.12] }, SLOTC = 'gyrgggryygyr';
-  const nearFade = m => chain(m, sh => { sh.uniforms.uNear = nearU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(11.0, 15.5, length(vViewPosition)); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }, 'nf') || m;
+  const nearFade = m => chain(m, sh => { sh.uniforms.uNear = nearU; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uNear > 0.5) { float nd = smoothstep(13.4, 13.9, length(vViewPosition)); if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= nd) discard; }'); }, 'nf') || m;
   const plateTex = (() => { const [c, x] = makeCanvas(256, 96); x.fillStyle = '#1c3f86'; x.fillRect(0, 0, 256, 96); x.strokeStyle = '#e4e6e2'; x.lineWidth = 6; x.strokeRect(4, 4, 248, 88); x.fillStyle = '#eceee9'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 62px ${JP}`; x.fillText('電車用', 128, 51); return nearFade(new T.MeshStandardMaterial({ map: toTex(c, false), roughness: 0.55 })); })();
   const nameTex = {}, nameMat = t => nameTex[t] || (nameTex[t] = (() => { const [c, x] = makeCanvas(512, 112); x.fillStyle = '#e7e9e6'; x.fillRect(0, 0, 512, 112); x.strokeStyle = '#23407e'; x.lineWidth = 6; x.strokeRect(5, 5, 502, 102); x.fillStyle = '#23407e'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 72px ${JP}`; x.fillText(t, 256, 59, 480); return nearFade(new T.MeshStandardMaterial({ map: toTex(c, false), roughness: 0.5 })); })());
   function sigHeads(g, G, b) {
@@ -1727,8 +1756,10 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     bigSign(grp, '宇都宮駅', 20, 4.4, -77.4, 15.0, 30, Math.PI / 2, '#ffffff', '#0a7a3c'); bigSign(grp, 'Utsunomiya Station', 20, 1.7, -77.4, 11.6, 30, Math.PI / 2, '#ffffff', '#333');
     b.box('plain', M, -64, 6.6, 26, 28, 0.8, 9, '#e6e1d6', { all: 1 }); for (const x of [-74, -64, -54]) b.cyl('plain', M, x, 3.1, 26, 0.4, 0.4, 6.4, '#cfcac0', 10); b.box('glassPane', M, -64, 7.6, 30.4, 28, 1.2, 0.06, '#fff', { all: 1 });
     const SH = WD ? 2.4 : 0; // 2階を電車が抜けるので、3階の新幹線をその上へ
-    b.box('plain', M, -120, 13 + SH, 0, 13, 1.8, 900, '#c3c1bb', { all: 1 }); for (const e of [-1, 1]) b.box('plain', M, -120 + e * 6.4, 14.8 + SH, 0, 0.3, 2.2, 900, '#d6d4ce', { all: 1 });
-    for (let z = -430; z <= 440; z += 22) b.box('plain', M, -120, 6 + SH / 2, z, 9, 12.4 + SH, 2.4, '#b6b4ae');
+    const PORT = WD && KIND.JR_Portal, HW3 = z => PORT && z > -294 && z < -104; // 東西連絡の真上は jr_portal.glb の箱桁に替わる
+    for (const [z0, z1] of PORT ? [[-450, -294], [-104, 450]] : [[-450, 450]]) { b.box('plain', M, -120, 13 + SH, (z0 + z1) / 2, 13, 1.8, z1 - z0, '#c3c1bb', { all: 1 }); b.box('plain', M, -126.4, 14.8 + SH, (z0 + z1) / 2, 0.3, 2.2, z1 - z0, '#d6d4ce', { all: 1 }); }
+    b.box('plain', M, -113.6, 14.8 + SH + (PORT ? 0.4 : 0), 0, 0.3, 2.2, 900, '#d6d4ce', { all: 1 });
+    for (let z = -430; z <= 440; z += 22) if (!HW3(z)) b.box('plain', M, -120, 6 + SH / 2, z, 9, 12.4 + SH, 2.4, '#b6b4ae');
     for (let i = 0; i < 6; i++) { const z = -70 + i * 25.4; b.box('gloss', M, -118, 15.9 + SH, z, 3.3, 3.2, 25, i ? '#f3f5f6' : '#127a55', { all: 1 }); b.box('gloss', M, -116.32, 15.0 + SH, z, 0.04, 0.4, 25, '#e0607e', { all: 1 }); b.box('gloss', M, -116.31, 16.4 + SH, z, 0.04, 0.6, 22, '#1d2a33', { all: 1 }); }
     // 通りの南側と背景
     const row = [['hotel', 40, 24], ['office', 32, 20], ['apart', 44, 24], ['hotel', 37, 20], ['glass', 28, 26]]; let x = -52;
@@ -2612,14 +2643,31 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   const PW = [], PR = [], PS = []; if (PLT) { const put = (A, i, v) => { (A[i] || (A[i] = [])).push(v); }; PLT.W.forEach(a => put(PW, a[0] / CH | 0, a)); PLT.R.forEach((a, i) => put(PR, a[1] / CH | 0, [a, i])); PLT.P.forEach(a => put(PS, a[0] / CH | 0, a));
     if (WD) { WD.W.forEach(a => put(PW, Math.floor(a[0] / CH), a)); WD.R.forEach((a, i) => { const o = [a[0], -a[1]]; for (let j = 2; j < a.length; j += 2) { const p = sampleRoute(-a[j], a[j + 1] / 10); o.push((p.x - RO[0]) * 10, (p.z - RO[1]) * 10); } put(PR, Math.floor(-a[1] / CH), [o, i]); }); } }
   const PKIND = { house: 'house', apart: 'apart', office: 'office', store: 'panel', hotel: 'hotel', factory: 'factory', public: 'ribbon', shed: 'plain', mixed: 'brick' };
+  // 街なかの大きな建物：外形のとおりに、窓に奥行きのある外壁の部品（west_center.glb）を1スパン・1階ずつ並べる
+  const KIT = !!(GLB.west_center && KIND.TK_Glass), KTINT = { glass: ['#ffffff', '#e8ecec'], office: ['#ffffff', '#ece6da', '#d7dbdb', '#cdbfa9'], hotel: ['#f1e7d6', '#ffffff', '#c9a88c', '#d8d4cc'], apart: ['#ffffff', '#ead9c2', '#c7a78c', '#dfe2e2'], mall: ['#ffffff'] };
+  function kitTower(b, P, h, st, r, shopf) {
+    P = orient(P); const hex = pick(r, KTINT[st]), nf = Math.max(1, Math.round((h - 4.8) / 3.6)), fh = (h - 4.8) / nf, mat = (x, y, z) => new T.Matrix4().makeTranslation(x, y, z), scl = (x, y, z) => new T.Matrix4().makeScale(x, y, z); let mx = 0; outer(P, (a, q, L) => { mx = Math.max(mx, L); });
+    outer(P, (a, q, L, u) => {
+      const n = Math.max(1, Math.round(L / 6)), w = L / n, ry = -Math.atan2(u[1], u[0]), main = L > mx * 0.6; b.inst('TK_Pier', RM.clone().multiply(mat(a[0], 0, a[1])).multiply(new T.Matrix4().makeRotationY(ry)).multiply(scl(0.62, h, 0.62)), hex);
+      if (L < 2.4) { b.quad('plain', RM, [[a[0], 0, a[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [a[0], h, a[1]]], hex); return; }
+      for (let i = 0; i < n; i++) {
+        const c = onWall(a, u, (i + 0.5) * w, 0, 0), M = RM.clone().multiply(mat(c[0], 0, c[2])).multiply(new T.Matrix4().makeRotationY(ry)).multiply(scl(w / 6, 1, 1)), shop = shopf && r() < (main ? 0.78 : 0.4);
+        b.inst(shop ? 'TB_Shop' : 'TB_Lobby', M, hex); if (shop && r() < 0.5) b.box('sign', M, 0, 4.12, 0.19, 2.7, 0.8, 0.1, '#fff', { cell: cellH(r() * 16 | 0), all: 1 });
+        for (let f = 0; f < nf; f++) { const k = st === 'glass' ? 'TK_Glass' : st === 'mall' ? (f < 6 ? ((i >> 1) % 3 === 1 ? 'TK_Glass' : 'TK_Office') : f % 3 ? 'TK_Glass' : 'TK_Office') : st === 'office' ? 'TK_Office' : st === 'hotel' ? 'TK_Hotel' : main ? 'TK_Flat' : 'TK_Hotel'; b.inst(k, M.clone().multiply(mat(0, 4.8 + f * fh, 0)).multiply(scl(1, fh / 3.6, 1)), hex); }
+        b.inst('TK_Cap', M.clone().multiply(mat(0, h, 0)), hex);
+      }
+      if (shopf && main && h > 12) { const c = onWall(a, u, 0.8, 0.85, 8.8); b.box('vsign', RM.clone().multiply(mat(c[0], 0, c[2])).multiply(new T.Matrix4().makeRotationY(ry)), 0, 8.8, 0, 0.28, 6.4, 1.0, '#fff', { cell: cellV(r() * 16 | 0), all: 1 }); }
+    });
+    cap(b, 'plain', P, h + 0.02, '#8d8e89'); { const X = P.map(p => p[0]), Z = P.map(p => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, A = Math.abs(areaOf(P)), D = P.map((p, i) => { const q = P[(i + 1) % P.length]; return [q[0] - p[0], q[1] - p[1]]; }).sort((p, q) => Math.hypot(...q) - Math.hypot(...p))[0], ry = -Math.atan2(D[1], D[0]), dl = Math.hypot(...D); if (A > 150 && inPoly(P, cx, cz)) { const s = clamp(Math.min(Math.sqrt(A) / 17, A / dl / 9), 0.55, 1.25), M = RM.clone().multiply(mat(cx, h, cz)).multiply(new T.Matrix4().makeRotationY(ry)); b.inst('TK_Roof', M.clone().multiply(scl(s, 1, s)), hex); if (A > 1500) for (const e of [-22, 22]) if (inPoly(P, cx + D[0] / dl * e, cz + D[1] / dl * e)) b.inst('TK_Roof', M.clone().multiply(mat(e, 0, 0)).multiply(scl(s, 1, s)), hex); } }
+  }
   function plateauTown(b, grp, ci) {
     const r = rng(ci + 5201), wst = ci < 0, Lb = [b, b.hb, b.lb].filter(Boolean), lift = f => Lb.forEach(q => { q.lift = f; }); if (wst) lift(WESTG.lift(ci));
     (wst ? (PR[ci] || []).flatMap(WESTG.cut) : PR[ci] || []).forEach(([a, i]) => { const w = a[0] / 10, P = wst ? fine(unpack(a, 2), 9) : unpack(a, 2).map(p => [p[0] - RO[0], p[1] - RO[1]]), y = -0.03 + w * 0.001 + (i % 5) * 0.002; strip(b, 'asphalt', P, 0, w, y, w < 4 ? '#e9e4d8' : '#e8e8e6'); if (w > 5) { const Q = fine(P, 6); for (const k of [-1, 1]) strip(b, 'paint', Q, k * (w / 2 - 0.35), 0.12, y + 0.018, WHITE); if (w >= 8) for (let j = 0; j + 1 < Q.length; j += 2) strip(b, 'paint', [Q[j], Q[j + 1]], 0, 0.13, y + 0.018, WHITE); } });
     for (const n in GLB.plateau) if (n.startsWith('C' + ci + '_')) GLB.plateau[n].prims.forEach(p => b.mesh(p.m.slice(4), ci === 0 && WD ? WESTG.trim(p.g) : p.g));
-    (PW[ci] || []).forEach(a => {
-      if (ci === 0 && WD && WESTG.hit(a)) return; if (wst) { if (WESTG.gone(a)) return; lift(WESTG.flat(a)); }
+    const EXT = ci === -3 ? new Set(WESTG.extra()) : null; [...PW[ci] || [], ...EXT || []].forEach(a => {
+      const ext = EXT && EXT.has(a); if (ci === 0 && WD && (WESTG.hit(a) || WESTG.mine(a))) return; if (ext) lift(null); else if (wst) { if (WESTG.gone(a)) return; lift(WESTG.flat(a)); }
       if (yoto(ci) && yotoHit(unpack(a, 4).map(q => [a[0] + q[0], q[1]]))) return;
-      const p = sampleRoute(a[0]), c = Math.cos(p.heading), s = Math.sin(p.heading), L = unpack(a, 4), use = PLT.K[a[2]], h = a[1] / 10, solid = a[3] && GLB.plateau;
+      const p = sampleRoute(a[0]), c = Math.cos(p.heading), s = Math.sin(p.heading), L = unpack(a, 4), use = PLT.K[a[2]], h = a[1] / 10, solid = a[3] && GLB.plateau && !ext;
       const P = orient(L.map(([u, v]) => [p.x + c * u + s * v - RO[0], p.z - s * u + c * v - RO[1]])), A = -areaOf(P); if (P.length < 3) return;
       // 通りに向いた辺を正面にする。駅西側など線路から離れた建物はいちばん長い辺
       const al = L.map(q => Math.abs(q[1])), edge = Math.min(...al), near = edge < 24 && (a[0] > 110 || a[0] < -845); let u = null, best = 0; outer(P, (q, e, l, v) => { const f = near ? Math.abs(v[0] * c - v[1] * s) : 1, k = l * f * f; if (k > best) { best = k; u = v; } }); if (!u) return;
@@ -2633,6 +2681,11 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
         if (fill > 0.8) { const t = w >= d || near; yard = near ? clamp(edge - 15.8, 0.4, 9) : 2.4; house(b, t ? M : M.clone().multiply(new T.Matrix4().makeRotationY(Math.PI / 2)), (t ? w : d) - 0.5, wallH(h, 5.5), (t ? d : w) - 0.5, r, t ? side : 1, far); yard = 9; }
         else { const hh = wallH(h, 5.5), rc = pick(r, ROOFC); extrude(b, 'house', P, 0, hh, pick(r, ['#ffffff', '#efe2c8', '#dcd3c4', '#e4cdb8', '#c7d2d3']), null, 1 / 11); outer(P, (q, e, l, v) => { if (l > 1) b.quad('plain', RM, [onWall(q, v, -0.5, 0.5, hh - 0.1), onWall(q, v, l + 0.5, 0.5, hh - 0.1), onWall(q, v, l, -1.6, hh + 1.1), onWall(q, v, 0, -1.6, hh + 1.1)], rc); }); cap(b, 'plain', P, hh + 0.75, rc); }
         return;
+      }
+      if (KIT && wst && b.hb && (use !== 'factory' || a[0] > -845) && A > 50 && h > 8 && a[0] > -3700 && (ext ? WESTG.near(X + RO[0], Z + RO[1], -420, 420)[1] < 260 : a[0] > -845 ? edge < 190 : near ? w > 44 || fill <= 0.86 || (h > 13 && d > 19) : h > 16 && edge < 85)) { // 西口〜大通りの大きな建物
+        const mall = h > 50 && Math.hypot(X + RO[0] + 236, Z + RO[1] + 103) < 40, st = mall ? 'mall' : use === 'hotel' ? 'hotel' : use === 'apart' || (use === 'mixed' && r() < 0.6) ? 'apart' : r() < (h > 24 ? 0.62 : 0.4) ? 'glass' : 'office'; kitTower(b.hb, P, h, st, r, ext ? WESTG.near(X + RO[0], Z + RO[1], -420, 420)[1] < 75 : edge < 48);
+        const kk = PKIND[use]; extrude(b.lb, kk === 'panel' || kk === 'plain' || kk === 'house' ? 'office' : kk, P, 0, h, pick(r, ['#ffffff', '#efe3d2', '#dfe3e4']), '#a19f98', 1 / 13); b.flat('under', M, 0, 0.03, 0, w + 2.4, d + 2.4, '#fff', 0, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+        if (mall) outer(P, (q, e, l, v) => { if (l > 50) wallSign(grp, 'トナリエ宇都宮', 21, 3.0, q, v, l / 2, 27, '#f4f3ee', '#1f2a36'); }); return;
       }
       if (near && fill > 0.86 && w > 6.5 && use !== 'factory' && h > 5.5) {
         const kind = h < 8.5 ? 'plain' : use === 'store' ? (r() < 0.5 ? 'glass' : 'office') : use === 'mixed' ? 'apart' : use === 'public' ? 'office' : use, n = Math.max(1, Math.round(w / 19)), D = d > 21 ? 15 : d, sh = trade || r() < 0.55;
@@ -2864,7 +2917,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   const mmCanvas = document.getElementById('minimap');
   const mmCtx = mmCanvas.getContext('2d');
   // 西側の区画を組み立てる部品（js/west.js）
-  if (WD) WESTG = window.LRT_WEST({ T, clamp, WD, WEST, WEND, CH, STATIONS, PLT, KIND, MAT, tier: () => Q.tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, midUse, isleOff, railK, wAt, YEL, WHITE, CARCOL });
+  if (WD) WESTG = window.LRT_WEST({ kitTower: (...a) => KIT && kitTower(...a), T, clamp, WD, WEST, WEND, CH, STATIONS, PLT, KIND, MAT, tier: () => Q.tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, midUse, isleOff, railK, wAt, YEL, WHITE, CARCOL });
   let mmPts = [], minX, maxX, minZ, maxZ; // 走っている系統の範囲だけを大きく描く。
   function mmFit(a, z) { mmPts = []; minX = minZ = 1e9; maxX = maxZ = -1e9; for (let s = a; ; s = Math.min(z, s + 50)) { const p = sampleRoute(s); mmPts.push(p); minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); if (s >= z) break; } }
 
@@ -3219,7 +3272,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     targetIdx: E0 + 1,
     grade: 0,       // 進行方向から見た勾配（＋=上り）
     doorsOpen: false,
-    doorProg: 0,
+    doorProg: 0, doorWait: 0,
     lightsOn: true,
     camMode: 'chase',
     phase: 'READY',
@@ -3324,12 +3377,14 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     SUI.say(''); SUI.guide(null); SUI.door(false); SUI.card({ name: `${st.code} ${st.name}`, rank, err, rows, from, to: GAME.score }); AU.rank(rank); resetApproach();
   }
 
+  // ドア：押してから動き出すまで [閉, 開] と、動いている時間。実録音の駆動音の長さに合わせてある
+  const DOOR_LAG = [1.1, 0.35], DOOR_RUN = [1.55, 1.5];
   function toggleDoors() {
     ensureAudio();
     if (GAME.speed > 0.25) { showBanner('停車確認', '停車してからドアを開けてください', '#ef4444'); return; }
     if (ownBusy()) { showBanner('乗降中', 'お客様の乗り降りが終わるまでお待ちください', '#f59e0b'); return; }
     if (!GAME.doorsOpen && GAME.phase === 'DRIVING') { const d = toStop(); if (d > SUI.OK && d < SUI.NEAR) { AU.nudge(); GAME.askDoor = GAME.nudged = true; SUI.shake(); return; } }
-    GAME.doorsOpen = !GAME.doorsOpen;
+    GAME.doorsOpen = !GAME.doorsOpen; GAME.doorWait = DOOR_LAG[+GAME.doorsOpen];
     document.getElementById('btn-doors').classList.toggle('active', GAME.doorsOpen);
     if (soundEnabled) { ensureAudio(); sndDoor(GAME.doorsOpen); }
     if (GAME.doorsOpen && GAME.phase === 'STOPPED') {
@@ -3489,13 +3544,13 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   const SND = { said: '', beepAt: 0 }, sndPlay = AU.clip, sndHush = AU.hush;
   // ドア：開＝チャイムと到着放送、閉＝チャイム→閉まる音→「発車します」
   function sndDoor(open) {
-    sndHush(); const i = GAME.targetIdx - E0, home = GAME.route === 'east', up = GAME.dir < 0 && home, now = AU.now(); AU.door(open, 1, open ? 0.35 : 1.1);
+    sndHush(); const i = GAME.targetIdx - E0, home = GAME.route === 'east', up = GAME.dir < 0 && home, now = AU.now(); if (!AU.doorRec(open, DOOR_LAG[+open])) AU.door(open, 1, DOOR_LAG[+open]);
     if (!AU.buf) { AU.bell(open); return; } // 録音がまだ読めていないとき
     if (open) {
       // 到着：チャイム→「○○です」。宇都宮駅東口と行き先は実際の車内放送
       let d; if (i === 0 && up) d = sndPlay('arr0', 0, 1, true);
-      else { d = sndPlay('chime', 0, 1, true); if (GAME.phase === 'STOPPED' && i >= 0) { d += 0.15; // 西側の停留場には録音がないのでチャイムだけ
-        d += sndPlay('n' + i, d, 1, true); if (up) { d += 0.8; d += sndPlay('dest', d, 1, true); } } }
+      else { d = sndPlay('chime', 0, 1, true); if (GAME.phase === 'STOPPED') { d += 0.15;
+        d += sndPlay(i < 0 ? 'n' + STATIONS[GAME.targetIdx].code : 'n' + i, d, 1, true); /* 西側は停留場番号で引く */ if (up) { d += 0.8; d += sndPlay('dest', d, 1, true); } } }
       SND.beepAt = now + Math.max(4.45, d + 0.6);
     } else { sndPlay('chime', 0, 1, true); sndPlay('dep', 2.9, 1, true); SND.said = ''; }
   }
@@ -3507,7 +3562,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     if (GAME.doorsOpen && on && !WALK.on && now > SND.beepAt) { sndPlay('beep', 0, 0.8); SND.beepAt = now + 4.05; }
     // 発車して速度が乗ったら次の停留場の放送
     const key = GAME.targetIdx + '|' + GAME.dir, d = (STATIONS[GAME.targetIdx].s - GAME.sHero) * GAME.dir;
-    if (on && !WALK.on && GAME.phase === 'DRIVING' && SND.said !== key && v > 3.5 && now > AU.busy + 0.4 && d > 60) { SND.said = key; const i = GAME.targetIdx - E0; if (i < 0) { sndPlay(GAME.targetIdx === 0 ? 'mel' : 'ding', 0, 1, true); return; } sndPlay(i === 18 ? 'mel' : 'ding', 0, 1, true); let t = i === 18 ? 8.9 : 2; t += sndPlay('s' + i, t, 1, true); if (i === 0 && GAME.targetIdx === (GAME.dir > 0 ? GAME.hi : GAME.lo)) { t += 0.8; t += sndPlay('mel', t, 1, true); sndPlay('term', t + 0.3, 1, true); } }
+    if (on && !WALK.on && GAME.phase === 'DRIVING' && SND.said !== key && v > 3.5 && now > AU.busy + 0.4 && d > 60) { SND.said = key; const i = GAME.targetIdx - E0; if (i < 0) { const end = GAME.targetIdx === 0; sndPlay(end ? 'mel' : 'ding', 0, 1, true); sndPlay('s' + STATIONS[GAME.targetIdx].code, end ? 8.9 : 2, 1, true); return; } sndPlay(i === 18 ? 'mel' : 'ding', 0, 1, true); let t = i === 18 ? 8.9 : 2; t += sndPlay('s' + i, t, 1, true); if (i === 0 && GAME.targetIdx === (GAME.dir > 0 ? GAME.hi : GAME.lo)) { t += 0.8; t += sndPlay('mel', t, 1, true); sndPlay('term', t + 0.3, 1, true); } }
     if (WALK.on && AU.speaking()) sndHush();
   }
   for (const e of ['pointerup', 'touchend', 'keydown']) window.addEventListener(e, () => ensureAudio(), { passive: true });
@@ -3579,7 +3634,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     if (OWN.i < 0) return;
     if (GAME.doorsOpen && !OWN.go && GAME.speed < 0.3 && Math.abs(STATIONS[OWN.i].s - GAME.sHero) < 6 && OWN.key === key(OWN.i)) {
       OWN.go = true; OWN.t = 0; const sc = GAME.sHero;
-      OWN.crew.forEach((p, n) => { p.wait = p.on ? 2.3 + (n % 3) * 0.35 : 0.5 + (n % 3) * 0.3; if (p.on) { p.path[1] = doorPt(sc, dir, p.a, 0.55); p.path[2] = doorPt(sc, dir, p.a, -0.75); } else p.path = [doorPt(sc, dir, p.a, -0.75), doorPt(sc, dir, p.a, 0.6), doorPt(sc, dir, p.a + (n % 2 ? 4.5 : -4.5), 0.75)]; });
+      OWN.crew.forEach((p, n) => { p.wait = p.on ? 3.1 + (n % 3) * 0.35 : 1.35 + (n % 3) * 0.3; if (p.on) { p.path[1] = doorPt(sc, dir, p.a, 0.55); p.path[2] = doorPt(sc, dir, p.a, -0.75); } else p.path = [doorPt(sc, dir, p.a, -0.75), doorPt(sc, dir, p.a, 0.6), doorPt(sc, dir, p.a + (n % 2 ? 4.5 : -4.5), 0.75)]; });
     }
     if (OWN.go) { OWN.t += dt; crewStep(OWN.crew, OWN.t, dt); }
   }
@@ -3798,7 +3853,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const brakeDecel = GAME.brk === 5 ? 4.8 : GAME.brk * 0.80;
     // 坂：重力の線路方向の成分。上りで減速、下りで加速する
     const gr = gradeAt(GAME.sHero) * GAME.dir, slope = -GRAV * gr / Math.hypot(1, gr); GAME.grade += (gr - GAME.grade) * Math.min(1, dt * 6);
-    const still = GAME.speed < 0.02, held = GAME.doorsOpen || GAME.brk > 0 || (GAME.phase !== 'DRIVING' && !GAME.pwr);
+    const still = GAME.speed < 0.02, held = GAME.doorsOpen || GAME.doorProg > 0.01 || GAME.brk > 0 || (GAME.phase !== 'DRIVING' && !GAME.pwr);
     let netAccel = (GAME.over ? 0 : powerAccel) - Math.max(brakeDecel, GAME.over ? 1.9 : 0) - drag(GAME.speed) + slope;
     // 転動防止：停車中はドア・ブレーキ・ホームで保持し、上り坂で力が足りなくても後ろへは下がらない。下り坂は 6‰ を超えると自然に動き出す
     if (still && (held || netAccel < 0.06)) { GAME.speed = 0; netAccel = 0; }
@@ -3867,9 +3922,9 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     // Wheels & Doors
     heroTrain.wheels.forEach(w => { w.rotation.z -= (GAME.speed / 0.3) * dt; });
     oppTrain.wheels.forEach(w => { w.rotation.z -= (GAME.vOpp / 0.3) * dt; });
-    GAME.doorProg += ((GAME.doorsOpen ? 1 : 0) - GAME.doorProg) * Math.min(1, dt * 5.5);
-    const popT = clamp(GAME.doorProg / 0.28, 0, 1);
-    const slideT = clamp((GAME.doorProg - 0.22) / 0.78, 0, 1);
+    if (GAME.doorWait > 0) GAME.doorWait -= dt; else { const k = +GAME.doorsOpen, q = dt / DOOR_RUN[k]; GAME.doorProg = clamp(GAME.doorProg + (k ? q : -q), 0, 1); }
+    const popT = smooth(clamp(GAME.doorProg / 0.24, 0, 1)); // 外へ押し出してから横へすべる
+    const slideT = smooth(clamp((GAME.doorProg - 0.16) / 0.84, 0, 1));
     const doorSide = isIsle(GAME.sHero) ? 1 : -1; // ホームは進行方向の左側（終点の大谷資料館だけは島式で右側）
     heroTrain.doors.forEach(d => {
       if (d.k !== (d.mesh.parent.parent === heroTrain.carB ? -doorSide : doorSide)) return;

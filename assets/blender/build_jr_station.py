@@ -17,6 +17,15 @@ TRACKS = [28.5, 24.7, 15.3, 11.5, 2.1, -1.7, -5.5, -9.3, -13.1, -31.5, -35.3, -3
 PLATS = [(17.5, 22.5), (4.3, 9.3), (-24.0, -29.3)]
 
 
+MATS.setdefault('LRT_Conc', MATS['LRT_Plain'])
+CONCS = {CONC, CONC2, '#bfbbb1', '#a9a59b', '#aeaaa0', '#c4c0b5'}
+
+
+class HB(HB):
+    """打ち放しコンクリートの色の面は LRT_Conc にする（ゲーム側で jr_portal.glb の焼き込み画像を貼る）"""
+    def face(s, idx, mat, col, smooth=False, uv=None): super().face(idx, 'LRT_Conc' if col in CONCS and mat in ('LRT_HWall', 'LRT_Plain') else mat, col, smooth, uv)
+
+
 def person(b, x, y, z, h, col, r):
     """人影：頭・胴・脚だけの軽い形"""
     s = h / 1.7
@@ -46,8 +55,13 @@ def hall():
             b.bx(FREE, (x - 0.55, DECK + 0.12, k * (HW + 8.2) - 0.5), (x + 0.55, CEIL, k * (HW + 8.2) + 0.5), '#bfbbb1', '+y-y')
             for y0, w in ((0.1, 0.9), (0.1, 0.9)): b.cyl('LRT_Plain', (x + 3.6 * k, 0, k * (HW + 5)), (x + 3.6 * k, DECK - 2.1, k * (HW + 5)), 0.62, 0.62, 14, '#aeaaa0', '') if y0 else None
         b.bx(FREE, (x - 0.5, CEIL - 0.75, -HW - 9), (x + 0.5, CEIL + 0.5, HW + 9), '#a9a59b')
-    # 天井：黒い下地と、線路に沿う木のルーバー、暖かいダウンライト
-    b.q(FREE, [(XW, CEIL + 0.42, -HW - 9), (XE, CEIL + 0.42, -HW - 9), (XE, CEIL + 0.42, HW + 9), (XW, CEIL + 0.42, HW + 9)], '#24262a')
+    # 天井：コンクリートの下地と、線路に沿う木のルーバー、暖かいダウンライト
+    b.q(FREE, [(XW, CEIL + 0.42, -HW - 9), (XE, CEIL + 0.42, -HW - 9), (XE, CEIL + 0.42, HW + 9), (XW, CEIL + 0.42, HW + 9)], '#a9a59b')
+    b.q(FREE, [(XW, CEIL + 0.46, -HW - 9), (XE, CEIL + 0.46, -HW - 9), (XE, CEIL + 0.46, HW + 9), (XW, CEIL + 0.46, HW + 9)], '#24262a')   # 日差しをさえぎる裏板
+    for x in [XW + 1.4 + i * 3.07 for i in range(20)]:                # 天井に直付けの線状照明（ルーバーの間）
+        for z in (-7.9, -4.74, -1.58, 1.58, 4.74, 7.9):
+            if min(abs(x + 1.5 - c) for c in cols) < 1.9: continue
+            b.bx(FREE, (x + 0.35, CEIL + 0.34, z - 0.10), (x + 2.65, CEIL + 0.42, z + 0.10), '#c9c7c0', '+y'); b.box('LRT_Light', (x + 1.5, CEIL + 0.33, z), (2.2, 0.03, 0.13), '#ffeccf')
     for i in range(27):
         z = -HW - 7.6 + i * (2 * HW + 15.2) / 26
         for j in range(len(cols) + 1):
@@ -56,9 +70,9 @@ def hall():
     for x in [XW + 1.4 + i * 3.07 for i in range(20)]:
         for z in (-HW - 6.2, -HW - 2.4, -3.3, 0, 3.3, HW + 2.4, HW + 6.2):
             if min(abs(x - c) for c in cols) < 0.75: continue
-            b.cyl('LRT_Plain', (x, CEIL + 0.26, z), (x, CEIL - 0.02, z), 0.17, 0.17, 10, '#d9d6cd', ''); b.cyl('LRT_Light', (x, CEIL + 0.10, z), (x, CEIL + 0.06, z), 0.15, 0.15, 10, WARM, '1')
+            b.cyl('LRT_Plain', (x, CEIL + 0.42, z), (x, CEIL - 0.02, z), 0.17, 0.17, 10, '#d9d6cd', ''); b.cyl('LRT_Light', (x, CEIL + 0.10, z), (x, CEIL + 0.06, z), 0.15, 0.15, 10, WARM, '1')
     # 光の帯（柱ぎわの間接照明）
-    for k in (-1, 1): b.bx(FREE, (XW, CEIL - 0.42, k * (HW + 0.05) - 0.12), (XE, CEIL - 0.18, k * (HW + 0.05) + 0.12), '#3c3f42'); b.box('LRT_Light', ((XW + XE) / 2, CEIL - 0.45, k * (HW - 0.02)), (XE - XW, 0.05, 0.10), '#ffe7c4')
+    for k in (-1, 1): b.bx(FREE, (XW, CEIL - 0.42, k * (HW + 0.05) - 0.12), (XE, CEIL - 0.18, k * (HW + 0.05) + 0.12), '#3c3f42'); b.box('LRT_Light', ((15.7 + XE) / 2, CEIL - 0.45, k * (HW - 0.02)), (XE - 15.7, 0.05, 0.10), '#ffe7c4')   # 西側は jr_portal.glb の照明器具
     # ガラスの仕切り：枠・腰壁・自動ドア・案内板
     for k in (-1, 1):
         z = k * HW; n = 26; w = (XE - XW) / n
@@ -75,7 +89,6 @@ def hall():
             text(b, f, r.choice(('おみやげ', '餃子', 'カフェ', 'きっぷうりば', '駅弁', 'BAKERY', '書店', '改札口')), u + W / 2, 3.38, 0.46, '#fff4dc', 0.36, 0.03)
             for q in range(int(W / 0.9)): x0 = u + 0.3 + q * 0.9; hh = r.uniform(0.5, 1.7); fbox(b, f, FREE, x0, x0 + 0.72, 0, hh, 0.06, 0.55, r.choice(('#5a4a3a', '#8b7a63', '#6a2f28', '#3c4d42', '#c9b89a')), 'b')
             u += W + r.uniform(0.6, 1.6)
-        for i in range(24): person(b, r.uniform(XW + 1, XE - 1), DECK + 0.12, k * (HW + r.uniform(1.0, 6.8)), r.uniform(1.52, 1.82), r.choice(('#22262c', '#3a3f4a', '#5b4636', '#7a2d2a', '#c9c3b6', '#2f4a62', '#4b4f3c')), r)
         for i in range(5): x = XW + 6 + i * 12; b.bx(FREE, (x - 1.7, CEIL - 1.5, z + k * 1.3 - 0.09), (x + 1.7, CEIL - 0.85, z + k * 1.3 + 0.09), '#17345c'); b.box('LRT_Light', (x, CEIL - 1.17, z + k * 1.2), (3.2, 0.46, 0.03), '#e9f0ff')
     # 外側の壁：帯窓の駅舎。屋根
     for k in (-1, 1):
@@ -92,7 +105,7 @@ def hall():
         wall(b, f, FREE, 0, L, DECK - 1.25, ROOF_Y + 0.6, hs, '#e4dfd3')
         for h in (hs[0], hs[2]): window(b, f, h, 0.2, '#e4dfd3', '#4a4d4f', mull=(0.25, 0.5, 0.75), t=FREE)
         for u in (8.45, L - 8.45): fbox(b, f, FREE, u - 0.55, u + 0.55, DECK - 1.25, ROOF_Y + 0.6, 0, 0.7, '#c9c4b8', 'b')
-        fbox(b, f, FREE, 7.9, L - 7.9, CEIL - 0.25, ROOF_Y + 0.6, 0, 0.9, '#f0b51c'); text(b, f, 'JR 宇都宮駅' if s > 0 else 'UTSUNOMIYA STATION', L / 2, CEIL + 0.6, 0.66, '#17181b', 0.92, 0.04)
+        fbox(b, f, FREE, 7.9, L - 7.9, CEIL - 0.25, ROOF_Y + 0.6, 0, 0.9, '#f0b51c'); s > 0 and text(b, f, 'JR 宇都宮駅', L / 2, CEIL + 0.6, 0.66, '#17181b', 0.92, 0.04)   # 西面は鈑桁が前に来る
         fbox(b, f, FREE, -0.2, L + 0.2, ROOF_Y + 0.35, ROOF_Y + 0.95, -0.3, 0.35, '#8f9599')
     # 新幹線の高架を受ける横梁（下面 14.5 のすぐ下、西の端）
     return b.obj('JR_Hall', angle=30)

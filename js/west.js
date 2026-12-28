@@ -1,7 +1,7 @@
 // 西側（JR宇都宮駅をまたぐ高架 → 大通り → 大谷街道 → 大谷資料館）の区画を組み立てる。
 // 路線の座標は s=-u（u=宇都宮駅東口から西への距離）。横位置 lat は + が下り（芳賀方面）の右手＝大谷へ向かう電車の左手
 window.LRT_WEST = ctx => {
-  const { T, clamp, WD, WEST, WEND, CH, STATIONS, KIND, MAT, tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, isleOff, railK, wAt, YEL, WHITE, CARCOL } = ctx;
+  const { kitTower, T, clamp, WD, WEST, WEND, CH, STATIONS, KIND, MAT, tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, isleOff, railK, wAt, YEL, WHITE, CARCOL } = ctx;
   const SP = WD.spot, SCEN = -8450, CONC = '#c9c5bb', CONC2 = '#a9a59b', RY = a => new T.Matrix4().makeRotationY(a), has = k => !!KIND[k];
   const HALL = [-313, -250], isle = s => s < -9640;
 
@@ -26,17 +26,19 @@ window.LRT_WEST = ctx => {
   // --- 建物 ---
   const world = (a, i = 4) => { const p = sampleRoute(a[0]), c = Math.cos(p.heading), s = Math.sin(p.heading); return unpack(a, i).map(([u, v]) => [p.x + c * u + s * v, p.z - s * u + c * v]); };
   const poly = (P, st = 4) => { const o = []; P.forEach((a, i) => { const q = P[(i + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / st)); for (let k = 0; k < n; k++) o.push([a[0] + (q[0] - a[0]) * k / n, a[1] + (q[1] - a[1]) * k / n]); }); return o; };
-  const RECT = [[-150, -130, -168, -38], [-142, -60, -322, -80]]; // 西口の駅ビル、在来線の構内
+  const RECT = [[-150, -130, -168, -38], [-142, -60, -322, -80], ...(has('SW_Deck') ? [[-206, -120, -44, 102], [-220, -204, -44, -26], [-197, -138, -200, -40]] : [])]; // 西口の駅ビル、在来線の構内
   // 東側の建物データのうち、新しい線路と駅構内に当たるもの
   const hitMemo = new Map();
   function hit(a) {
-    if (hitMemo.has(a)) return hitMemo.get(a)[0]; const P = world(a), q = poly(P), h = q.some(([x, z]) => RECT.some(r => x > r[0] && x < r[1] && z > r[2] && z < r[3]) || near(x, z, -420, 420)[1] < 9.5);
+    if (hitMemo.has(a)) return hitMemo.get(a)[0]; const P = world(a), q = poly(P), h = q.some(([x, z]) => RECT.some(r => x > r[0] && x < r[1] && z > r[2] && z < r[3]) || near(x, z, -420, 420)[1] < (x < -204 && has('SW_Deck') ? 16.2 : 9.5));
     hitMemo.set(a, [h, P]); return h;
   }
   const inBox = (P, x, z, m) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; P.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }); return x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m; };
   const EB = ctx.PLT ? ctx.PLT.W.filter(a => a[0] < CH) : [];
+  // 駅の西側にある元データ（東側の区画に入っていた分）は、西口の区画で描く
+  const mine = a => { if (!has('SW_Deck') || hit(a)) return false; const P = hitMemo.get(a)[1]; return P.reduce((t, p) => t + p[0], 0) / P.length < -150; };
   function trim(g) { // まとめて1つの形になっている建物から、線路に当たるものの面だけを抜く
-    const L = EB.filter(hit).map(a => hitMemo.get(a)[1]); if (!L.length) return g; const p = g.attributes.position, I = g.index, o = [];
+    const L = EB.filter(a => hit(a) || mine(a)).map(a => hitMemo.get(a)[1]); if (!L.length) return g; const p = g.attributes.position, I = g.index, o = [];
     for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2), x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3; if (!L.some(q => inBox(q, x, z, 0.4))) o.push(a, b, c); }
     const h = new T.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(o); return h;
   }
@@ -169,17 +171,64 @@ window.LRT_WEST = ctx => {
     for (const u of [9270, 9477]) if (-u >= A && -u < Z) for (const l of [-4.6, 4.6]) for (let i = -5; i < 5; i++) b.inst('Rail', on(-u + 1.25 + i * 2.5, l, 0, 0.05));
   }
 
+  // --- 西口の駅前広場：バスの環状路・タクシーの列・歩行者デッキ。x, z は世界座標 ---
+  const LP = [[0, 0], [1, 0], [1, 1], [0, 1]], rel = P => P.map(p => [p[0] - RO[0], p[1] - RO[1]]);
+  function roads(b, L) { // 交わる所では白線と縁石を切る
+    L = L.map(([P, w, y, dash]) => ({ P: fine(rel(P), 1.5), w, y, dash }));
+    L.forEach(q => { const { P, w, y, dash } = q, off = d => { const o = []; let c = null; P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], e = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1, x = p[0] - (e[1] - a[1]) / l * d, z = p[1] + (e[0] - a[0]) / l * d; if (L.some(k => k !== q && k.P.some(v => Math.hypot(v[0] - x, v[1] - z) < k.w / 2 + 0.25))) { c = null; return; } if (!c) o.push(c = []); c.push([x, z]); }); return o.filter(v => v.length > 1); };
+      strip(b, 'asphalt', P, 0, w, y, '#e6e6e4'); for (const k of [-1, 1]) { off(k * (w / 2 - 0.35)).forEach(v => strip(b, 'paint', v, 0, 0.13, y + 0.022, WHITE)); off(k * (w / 2 + 0.09)).forEach(v => strip(b, 'kerb', v, 0, 0.2, y + 0.06, '#cfcbbd')); } if (dash) off(0).forEach(v => { for (let i = 0; i + 3 < v.length; i += 6) strip(b, 'paint', v.slice(i, i + 3), 0, 0.13, y + 0.022, WHITE); }); }); }
+  const lamp = (b, M) => { b.inst('SW_Light', M); b.flat('pool', M, 0, 0.05, 0, 17, 17, '#fff', 0, LP); };
+  function busAt(b, M, hex) { b.inst('Bus', M, hex); for (const x of [3.1, -2.9]) for (const z of [-1, 1]) b.inst('ParkWheel', M.clone().multiply(RY(z > 0 ? 0 : Math.PI).setPosition(x, 0.48, z * 1.07).scale(new T.Vector3(0.48, 0.48, 0.28)))); b.flat('blob', M, 0, 0.02, 0, 11.6, 3.7, '#fff', 0, LP); }
+  function plaza(b, grp, r) {
+    if (!has('SW_Deck')) return; const I = TT(0, 0, 0), C = [-168, 54]; b.inst('SW_Deck', TT(-176, 0, 24));
+    b.flat('pave', I, -169, -0.07, -58, 54, 284, '#e4ddcf', 0.22); b.flat('pave', I, -168, -0.068, 96, 60, 40, '#e4ddcf', 0.22);
+    const ring = []; for (let i = 0; i <= 48; i++) ring.push([C[0] + 18 * Math.cos(i * Math.PI / 24), C[1] + 18 * Math.sin(i * Math.PI / 24)]); roads(b, [[ring, 9, -0.04, 1], [[[-168.5, 35], [-169, 24], [-171.5, 14.5], [-180, 9.6], [-196, 8.4], [-218, 7.7]], 6.6, -0.045], [[[-177.4, 36], [-176.8, 24], [-178, 8], [-181.5, -6], [-187, -14.5], [-198, -14], [-208, -10.4], [-218, -8.2]], 6.6, -0.05], [[[-190, -17], [-192, -40], [-188.5, -80], [-182.5, -120], [-177.5, -152], [-171, -184]], 6.8, -0.055, 1]]);
+    // 中央の島：植え込み・桜・餃子の石像
+    b.cyl('plain', I, C[0], 0.02, C[1], 13.3, 13.4, 0.2, '#cbc6b8', 40); b.cyl('grass', I, C[0], 0.16, C[1], 9.4, 9.6, 0.12, '#cfe0a0', 32); if (has('SW_Gyoza')) b.inst('SW_Gyoza', TT(C[0] - 4, 0.12, C[1] - 10.8).multiply(RY(Math.PI)));
+    for (const [x, z, h, k] of [[0, 1, 8.5, 'zelkova'], [-5, 4, 5.4, 'cherry'], [5.4, 3.4, 5.8, 'cherry'], [1, -5.6, 5.2, 'cherry']]) tree(b, TT(C[0] + x, 0.2, C[1] + z), 0, 0, h, r, k);
+    // 乗り場と待機中のバス
+    [-0.35, 0.35, 1.05, 1.75, 2.45].forEach((a, i) => { const c = Math.cos(a), s = Math.sin(a), M = TT(C[0] + 25.4 * c, 0, C[1] + 25.4 * s).multiply(RY(Math.atan2(-c, -s))); b.inst('SW_Bus', M); for (let j = 0; j < 4; j++) person(b, M.clone().multiply(TT(-4 + r() * 8, 0.16, -0.2 + r() * 0.9)).multiply(RY((r() - 0.5) * 1.4)), 0, 0, r); if (i !== 1) busAt(b, TT(C[0] + 20.6 * c, -0.03, C[1] + 20.6 * s).multiply(RY(-(a + 0.02) - Math.PI / 2)), ['#c23a2c', '#1f7a4a', '#c23a2c', '#e9e4d6', '#1f7a4a'][i]); });
+    // 客待ちのタクシー
+    for (let i = 0; i < 9; i++) { const t = i / 8, z = -44 - t * 58, x = -191.4 + t * 6.1 + 5.0; carStatic(b, TT(x, -0.04, z).multiply(RY(-Math.PI / 2 - 0.1)), i % 4 === 1 ? '#f3c400' : i % 4 === 3 ? '#e8e6df' : '#15171b', false); }
+    for (const [x, z] of [[-196, -30], [-197, -70], [-191, -112], [-186, -146], [-146, 30], [-143, 78], [-160, 84], [-196, 80], [-158, 14], [-190, 28]]) lamp(b, TT(x, -0.05, z).multiply(RY(r() * 3)));
+    for (const [x, z] of [[-198, -46], [-199, -58], [-196, -84], [-194, -98], [-190, -126], [-188, -138], [-146, 18], [-144, 90], [-156, 90], [-170, 90], [-184, 88]]) { tree(b, TT(x, -0.05, z), 0, 0, 5.8 + r() * 1.8, r, 'zelkova'); b.box('plain', TT(x, 0, z), 0, 0.10, 0, 1.7, 0.26, 1.7, '#a7a296'); }
+    for (let i = 0; i < 46; i++) { const q = i % 3, p = q === 0 ? [-157 + r() * 6, 7.72, -50 + r() * 70] : q === 1 ? [-198 + r() * 40, 7.72, 20.4 + r() * 5] : [-163 + r() * 17, -0.05, -36 + r() * 62]; person(b, TT(...p).multiply(RY(r() * 6.3)), 0, 0, r); }
+    // 広場の東を囲む新しい駅ビル
+    const P = rel([[-138, -34], [-122, -34], [-122, 80], [-138, 80]]); if (b.hb) { kitTower(b.hb, P, 26.4, 'mall', r, true); b.lb.box('glass', I, -130, 13.2, 23, 16, 26.4, 114, '#fff', { uvs: 1 / 13, top: '#9b9a95' }); } else b.box('glass', I, -130, 13.2, 23, 16, 26.4, 114, '#fff', { uvs: 1 / 13, top: '#9b9a95' });
+    bigSign(grp, '宇都宮駅西口', 15, 2.3, -138.45, 20.4, 22, -Math.PI / 2, '#f4f3ee', '#17345c');
+  }
+  // 高架の下を通る大通り：両側2車線ずつと歩道、田川に架かる宮の橋
+  function avenue(b, r, A, Z) {
+    A = Math.max(A, -839); Z = Math.min(Z, -556); if (Z <= A || !has('SW_Light')) return; const y = d => s => terrainY(s) + d, X = [-642, -616], cutx = f => { for (const [p, q] of [[A, Math.min(Z, X[0])], [Math.max(A, X[1]), Z]]) if (q > p) f(p, q); };
+    for (const k of [-1, 1]) {
+      const L = (m, p, q, a, c, d, hex, st = 5, uv = 0.15) => sheet(b, m, p, q, k < 0 ? -c : a, k < 0 ? -a : c, y(d), hex, st, uv);
+      L('asphalt', A, Z, 4.5, 11.5, -0.03, '#e6e6e4'); cutx((p, q) => { L('paint', p, q, 4.75, 4.9, -0.012, WHITE); L('paint', p, q, 11.1, 11.25, -0.012, WHITE); L('kerb', p, q, 11.5, 11.7, 0.09, '#cfcbbd'); L('pave', p, q, 11.7, 15.7, 0.08, '#e6dccf', 5, 0.3); wall(b, 'kerb', p, q, k * 11.5, y(-0.03), y(0.09), '#aca898', -k); });
+      for (let s = Math.ceil(A / 10) * 10; s < Z - 5; s += 10) if (s < X[0] - 6 || s > X[1]) L('paint', s, s + 5, 7.95, 8.08, -0.012, WHITE);
+      for (let s = Math.ceil(A / 14) * 14, i = 0; s < Z; s += 14, i++) { if ((s > -700 && s < -608) || nearCross(s, 10)) continue; const M = frame(s, k * 13.4, 0, true); if (i % 3 === 1) lamp(b, M); else { tree(b, M, 0, 0, 5.6 + r() * 1.4, r, 'zelkova'); b.box('plain', M, 0, 0.11, 0, 1.3, 0.1, 1.3, '#6b6257'); } if (r() < 0.8) person(b, frame(s + 5 + r() * 4, k * (12.6 + r() * 2.4), 0.08, true, r() < 0.5 ? 0 : Math.PI), 0, 0, r); }
+      for (let s = A + 6 + r() * 14; s < Z - 6; s += 15 + r() * 26) if (s < X[0] - 6 || s > X[1] + 4) carStatic(b, frame(s, k * (r() < 0.5 ? 6.3 : 9.7), -0.02, true, k < 0 ? 0 : Math.PI), pick(r, CARCOL), false);
+      for (let s = Math.max(A, -692); s < Math.min(Z, -646); s += 2.5) { b.inst('Rail', frame(s + 1.25, k * 15.8, 0.08, true)); if (Math.abs(s + 692) < 1.3 || Math.abs(s + 648) < 1.3) b.box('plain', frame(s, k * 15.8, 0, true), 0, 0.75, 0, 0.7, 1.5, 0.7, '#bdb7a8'); }
+      if (A <= -646 && Z >= -692) wall(b, 'plain', Math.max(A, -692), Math.min(Z, -646), k * 15.95, y(-1.4), y(0.08), '#b7b2a5', k);
+    }
+    cutx((p, q) => { p = Math.max(p, -800); if (q <= p) return; sheet(b, 'pave', p, q, -4.5, 4.5, y(0.05), '#cfc8ba', 5, 0.3); for (const k of [-1, 1]) wall(b, 'kerb', p, q, k * 4.5, y(-0.03), y(0.05), '#aca898', k); });
+  }
+
   // --- 名所と、区画ごとの追加 ---
   function sights(b, grp, r, inC) {
     const G = M => { const g = new T.Group(); g.userData.own = grp.userData.own; g.applyMatrix4(M); grp.add(g); return g; };
-    if (inC(-280) && has('JR_Hall')) { const M = TT(-97, 0, -199); for (const k of ['JR_Hall', 'JR_Yard', 'JR_West']) b.inst(k, M);
+    if (inC(-280) && has('JR_Hall')) { const M = TT(-97, 0, -199); for (const k of ['JR_Hall', 'JR_Yard', 'JR_West', 'JR_Portal']) if (has(k)) b.inst(k, M);
+      for (const e of [-1, 1]) for (let i = 0; i < 20; i++) person(b, M.clone().multiply(TT(-26 + r() * 56, 7.82, e * (7.2 + r() * 5.4))).multiply(RY(r() * 6.3)), 0, 0, r); // コンコースを行き交う人
+      for (const e of [-1, 1]) { const g = G(M); for (const x of [-22.5, 1.5]) bigSign(g, x < 0 ? '← 西口   JR線・新幹線   東口 →' : 'JR線・新幹線 のりば', 3.3, 0.5, x, 12.225, e * 7.28, e > 0 ? Math.PI : 0, '#17345c', '#fff'); }
       // 駅前広場：道路をよけて木と客待ちの車を置く
       const RD = []; WD.R.forEach(a => { if (a[1] < 760) for (const p of fine(unpack(a, 2).map(([u, l]) => { const q = sampleRoute(-u * 10, l); return [q.x, q.z]; }), 6)) RD.push([p[0], p[1], a[0] / 20]); });
-      for (const [x0, x1, z0, z1, n] of [[-330, -205, -70, 120, 34], [-62, -22, -250, -70, 20]]) for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); if (near(x, z, -420, 420)[1] < 9 || RD.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + 2.4)) continue; const N = TT(x, -0.2, z); if (i % 4) { tree(b, N, 0, 0, 5 + r() * 3, r, 'zelkova'); b.box('plain', N, 0, 0.12, 0, 2.2, 0.24, 2.2, '#b9b4a8'); } else for (let j = 0; j < 3; j++) carStatic(b, N.clone().multiply(RY(i)).multiply(TT(0, 0, j * 2.7)), pick(r, CARCOL), false); } }
+      const FP = WD.W.filter(a => a[0] > -760).map(a => world(a)); for (const [x0, x1, z0, z1, n] of [[-330, -205, -230, 130, 120], [-62, -22, -250, -70, 20]]) for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); if (FP.some(q => inBox(q, x, z, 4)) || (Math.abs(z) < 19 && x < -205) || near(x, z, -420, 420)[1] < 9 || RD.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + 2.4)) continue; const N = TT(x, -0.2, z); if (i % 4) { tree(b, N, 0, 0, 5 + r() * 3, r, 'zelkova'); b.box('plain', N, 0, 0.12, 0, 2.2, 0.24, 2.2, '#b9b4a8'); } else for (let j = 0; j < 3; j++) carStatic(b, N.clone().multiply(RY(i)).multiply(TT(0, 0, j * 2.7)), pick(r, CARCOL), false); } }
     if (inC(-1645) && has('WT_Shrine')) { // 05 馬場町：二荒山神社
-      const S = -1645; b.inst('WT_Torii', on(S, -21)); b.inst('WT_Shrine', on(S, -46)); b.flat('pave', on(S, -31, 0, 0.03), 0, 0, 0, 34, 30, '#e3ddcf', 0.25); for (const l of [-26, -33, -40]) for (const e of [-1, 1]) b.inst('WT_Lantern', on(S + e * 8.6, l));
-      for (const e of [-1, 1]) for (let i = 0; i < 3; i++) tree(b, on(S + e * (13 + i), -24 - i * 7), 0, 0, 8 + r() * 3, r, 'zelkova'); for (let i = 0; i < 10; i++) person(b, on(S + (r() - 0.5) * 13, -18 - r() * 24, r() * 6.3, 0.04), 0, 0, r);
-      b.woods = true; for (let i = 0; i < 40; i++) { const e = r() < 0.5 ? -1 : 1, M = on(S + e * (13 + r() * 20), -50 - r() * 62, 0, 0); tree(b, M, 0, 0, 8 + r() * 6, r, 'broad'); } b.woods = false;
+      const S = -1645; b.inst('WT_Torii', on(S, -19.6, 0, 0, 1.32)); b.inst('WT_Shrine', on(S, -46)); b.flat('pave', on(S, -31, 0, 0.03), 0, 0, 0, 72, 30, '#e3ddcf', 0.25); b.flat('pave', on(S, -31, 0, 0.045), 0, 0, 0, 9, 30, '#c9c3b4', 0.5); for (const l of [-25, -29.5, -34, -38.5, -43]) for (const e of [-1, 1]) b.inst('WT_Lantern', on(S + e * 6.6, l, 0, 0, 1.1));
+      // 石段の途中と上の灯籠、丘をおおう杉と広葉樹（足元は丘の高さに合わせる）
+      const SM = on(S, -46), hill = (x, z) => { const a = Math.abs(x), f = a < 7.5 ? 1 : a < 16 ? 1 - 0.14 * (a - 7.5) / 8.5 : a < 24 ? 0.86 - 0.31 * (a - 16) / 8 : Math.max(0, 0.55 - 0.55 * (a - 24) / 10); return z > 0 ? 0 : 13.77 * Math.min(1, -z / 38.55) * f; }, put = (x, z) => SM.clone().multiply(TT(x, hill(x, z), z));
+      for (const z of [-11.7, -24.6]) for (const e of [-1, 1]) b.inst('WT_Lantern', put(e * 8.7, z)); for (const z of [-41, -46, -52]) for (const e of [-1, 1]) b.inst('WT_Lantern', SM.clone().multiply(TT(e * (z > -42 ? 9.4 : 14.5), 13.77, z)));
+      const hw = b.woods; b.woods = true; for (let i = 0; i < 96; i++) { const e = i % 2 ? 1 : -1, z = -3.5 - r() * 74, x = e * ((z > -39 ? 10.5 : 21.5) + r() * (z > -39 ? 22 : 13)), y = hill(x, z) - 0.3, h = 7 + r() * 5.5 + (z < -44 ? 3 : 0), k = r() < 0.34 ? 'cedar' : 'broad', n0 = {}; tree(b, SM.clone().multiply(TT(x, y, z)), 0, 0, h, r, k, 0); void n0; } b.woods = hw;
+      for (const e of [-1, 1]) for (let i = 0; i < 4; i++) { const M = on(S + e * (17 + i * 5.2), -26 - (i % 2) * 11); tree(b, M, 0, 0, 6 + r() * 2, r, 'zelkova'); b.box('plain', M, 0, 0.24, 0, 2.6, 0.44, 2.6, '#a9a497'); } for (let i = 0; i < 26; i++) person(b, on(S + (r() - 0.5) * (i % 2 ? 60 : 12), -18 - r() * 26, r() * 6.3, 0.04), 0, 0, r); for (let i = 0; i < 12; i++) { const q = 1 + (r() * 90 | 0), z = -(q * 0.33 + (q > 64 ? 4.8 : q > 32 ? 2.4 : 0)) + 0.16; person(b, SM.clone().multiply(TT((r() - 0.5) * 12, q * 0.145, z)).multiply(RY(r() < 0.5 ? 0 : Math.PI)), 0, 0, r); }
+      if (has('SW_Light')) for (const e of [-1, 1]) for (const l of [-22, -40]) lamp(b, on(S + e * 12.5, l)); { const g = G(on(S, -18.4)); for (const e of [-1, 1]) { bigSign(g, e < 0 ? 'バンバ広場' : '宇都宮二荒山神社', 3.6, 0.7, e * 11.5, 1.5, 0, 0, '#3d342a', '#f3ead2'); b.box('plain', on(S, -18.5), e * 11.5, 0.95, 0, 3.9, 1.9, 0.12, '#3d342a', { all: 1 }); } }
     }
     if (inC(-6897) && has('WT_Expwy')) b.inst('WT_Expwy', on(-6897, 0));
     if (inC(-6772)) { // 15 大谷スマートIC前：パークアンドライド
@@ -241,14 +290,14 @@ window.LRT_WEST = ctx => {
   if (has('JR_Hall')) KIND.JR_Hall = KIND.JR_Hall.map(p => { const o = p.m; if (!o.isMeshStandardMaterial || o.transparent || !o.vertexColors) return p; const m = o.clone(), f = o.onBeforeCompile; m.onBeforeCompile = (sh, g) => { f.call(o, sh, g); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHL;').replace(/\}\s*$/, 'vHL = position; }'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHL;').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float hi = smoothstep(15.0, 13.0, abs(vHL.z)) * smoothstep(7.0, 7.9, vHL.y) * smoothstep(14.6, 13.9, vHL.y) * smoothstep(-28.5, -22.0, vHL.x) * smoothstep(33.0, 26.0, vHL.x); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.50, 0.36) * hi; }'); }; m.customProgramCacheKey = () => 'jrhall' + (o.uuid || ''); return { ...p, m }; });
 
   return {
-    cut, lift, flat, gone, hit, trim, side, isle: isleStation, ground,
+    cut, lift, flat, gone, hit, trim, mine, near, extra: () => EB.filter(mine), side, isle: isleStation, ground,
     // 道路の上を走らない区間：高架と景観区間
     open(b, grp, r, A, Z) { if (Z > -840) viaduct(b, grp, r, A, Z); else if (A < SCEN) scenic(b, grp, r, A, Math.min(Z, SCEN)); },
     chunk(b, grp, r0, ci, A, Z) {
-      const r = rng(ci * -31 + 77), inC = s => s >= A && s < Z; land(b, A, Math.min(Z, -330)); water(b, ci); terrace(b, A, Z); sights(b, grp, r, inC);
+      const r = rng(ci * -31 + 77), inC = s => s >= A && s < Z; land(b, A, Math.min(Z, -330)); avenue(b, r, A, Z); if (inC(-450)) plaza(b, grp, r); water(b, ci); terrace(b, A, Z); sights(b, grp, r, inC);
       // 交差する道：車が走る経路に合わせて路面を敷く
       crossings.forEach(c => { if (c < 0 && inC(c)) for (const e of [-1, 1]) { const P = fine(side(c, e).map(p => [p[0] - RO[0], p[2] - RO[1]]), 6), y = p => hAt(p[0] + RO[0], p[1] + RO[1], c); strip(b, 'asphalt', P, 0, 6.6, p => y(p) - 0.035, '#e8e8e6'); for (const k of [-1, 1]) strip(b, 'paint', P, k * 3.0, 0.12, p => y(p) - 0.015, WHITE); } });
-      if (Z <= -900 && A > -8380) infill(b, r, A, Z);
+      if (Z <= -600 && A > -8380) infill(b, r, A, Z);
       if (Z < -8380) { rocks(b, r, inC); forest(b, r, A, Z); }
     }
   };

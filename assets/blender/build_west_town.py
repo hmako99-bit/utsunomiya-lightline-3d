@@ -13,12 +13,12 @@ STONE, STONE2, WOOD, CU = '#bdb9ae', '#a5a197', '#8a6a4b', '#6c8a7d'
 def torii():
     b = HB(); H, W = 9.2, 8.6; X = W / 2 - 0.9
     for k in (-1, 1):
-        b.cyl('LRT_Plain', (k * X, 0.35, 0), (k * (X - 0.22), H - 1.0, 0), 0.52, 0.42, 20, WOOD, ''); b.cyl('LRT_Plain', (k * X, 0, 0), (k * X, 0.7, 0), 0.72, 0.62, 20, STONE)
+        b.cyl('LRT_Plain', (k * X, 0.35, 0), (k * (X - 0.22), H - 0.75, 0), 0.52, 0.42, 20, WOOD, ''); b.cyl('LRT_Plain', (k * X, 0, 0), (k * X, 0.7, 0), 0.72, 0.62, 20, STONE)
         for z in (-1.7, 1.7): b.cyl('LRT_Plain', (k * X, 0, z), (k * X, 4.3, z), 0.26, 0.24, 12, WOOD); [b.bx(FREE, (k * X - 0.10, y, min(0, z) - 0.25), (k * X + 0.10, y + 0.32, max(0, z) + 0.25), WOOD) for y in (1.5, 3.4)]; b.bx(FREE, (k * X - 0.42, 4.3, z - 0.42), (k * X + 0.42, 4.44, z + 0.42), '#4e5a55')
     b.bx(FREE, (-W / 2 - 0.5, H - 2.9, -0.2), (W / 2 + 0.5, H - 2.3, 0.2), WOOD); b.bx(FREE, (-0.3, H - 2.3, -0.16), (0.3, H - 1.0, 0.16), WOOD)
     n = 14                                                          # 反りのある笠木と島木
     for y, h, d, w, c in ((H - 1.0, 0.5, 0.42, W / 2 + 1.3, WOOD), (H - 0.5, 0.42, 0.56, W / 2 + 1.75, '#4f6158')):
-        P = [(-w + 2 * w * i / n, y + 0.55 * abs(2 * i / n - 1) ** 2.4) for i in range(n + 1)]
+        P = [(-w + 2 * w * i / n, y + 0.42 * abs(2 * i / n - 1) ** 4) for i in range(n + 1)]
         for (x0, y0), (x1, y1) in zip(P, P[1:]):
             for z, s in ((d, 1), (-d, -1)): b.q(FREE, [(x0, y0, z), (x1, y1, z), (x1, y1 + h, z), (x0, y0 + h, z)][::s], c)
             b.q(FREE, [(x0, y0 + h, d), (x1, y1 + h, d), (x1, y1 + h, -d), (x0, y0 + h, -d)], c); b.q(FREE, [(x0, y0, -d), (x1, y1, -d), (x1, y1, d), (x0, y0, d)], c)
@@ -52,11 +52,28 @@ def shrine():
             a, c = Z * i / m, Z * (i + 1) / m; ya, yc = S(a) + 0.7, S(c) + 0.7; x0, x1 = k * W / 2, k * (W / 2 + 0.7)
             b.q(FREE, [(x0, ya, a), (x1, ya, a), (x1, yc, c), (x0, yc, c)][::k], '#c2beb2'); b.q(FREE, [(x0, ya - 1.3, a), (x0, ya, a), (x0, yc, c), (x0, yc - 1.3, c)][::k], '#a9a59a'); g = []
             for q, h in ((a, ya), (c, yc)): g.append([(x1, h - 0.1, q), (k * 16, h * 0.86, q), (k * 24, h * 0.55, q), (k * 34, 0.0, q)])
-            for j in range(3): P = [g[0][j], g[0][j + 1], g[1][j + 1], g[1][j]]; b.quad('LRT_Plain', P[::k], ('#5d7038', '#66793f', '#5a6b36')[(i + j) % 3])
+            for j in range(3): P = [g[0][j], g[0][j + 1], g[1][j + 1], g[1][j]]; b.quad('LRT_Plain', P[::k], ('#39452a', '#414b2e', '#353f27')[(i + j) % 3])
         b.quad('LRT_Plain', [(k * 7.5, 0, 0.0), (k * 34, 0, 0.0), (k * 34, 0.0, 0.0), (k * 7.5, 0.7, 0.0)][::k], '#8f8b80')
         for x in (0.0, k * (W / 2 - 0.5)): b.tube('LRT_Metal', [(x, S(q) + 1.0, q) for q in (0, Z / 3, 2 * Z / 3, Z)], 0.035, 6, '#a9aeb0')
-        b.quad('LRT_Plain', [(k * 7.5, H - 0.02, Z), (k * 34, 0, Z), (k * 34, 0, Z - 26), (k * 20, H - 0.02, Z - 26)][::k], '#5d7038')
-    b.q(FREE, [(-20, H, Z), (20, H, Z), (20, H, Z - 26), (-20, H, Z - 26)], '#cfcabb'); b.q(FREE, [(20, 0, Z - 26), (-20, 0, Z - 26), (-20, H, Z - 26), (20, H, Z - 26)], '#6f7a48')
+        b.quad('LRT_Plain', [(k * 7.5, H - 0.02, Z), (k * 34, 0, Z), (k * 34, 0, Z - 44), (k * 20, H - 0.02, Z - 44)][::k], '#39452a')
+    b.q(FREE, [(-20, H, Z), (20, H, Z), (20, H, Z - 44), (-20, H, Z - 44)], '#cfcabb'); b.q(FREE, [(20, 0, Z - 44), (-20, 0, Z - 44), (-20, H, Z - 44), (20, H, Z - 44)], '#39452a')
+    # 石垣：石段の両脇を、すこし内へ傾けて積む
+    for k in (-1, 1):
+        for j in range(6):
+            x = 8.2 - (0.45 if j % 2 else 0)
+            while x < 34:
+                w = r.uniform(0.8, 1.35); x1 = min(34, x + w - 0.05); y0 = j * 0.58; g = r.randint(118, 158); c = '#%02x%02x%02x' % (g, g - 5, g - 16); b.bx(FREE, (min(k * x, k * x1), y0, -0.6), (max(k * x, k * x1), y0 + 0.54, 1.10 - j * 0.09 + r.uniform(0, 0.05)), c, '-z-y'); x += w
+        b.bx(FREE, (min(k * 7.7, k * 34), 3.48, -0.6), (max(k * 7.7, k * 34), 3.72, 0.72), '#c2beb2', '-y')
+        for i in range(17): x = k * (8.6 + i * 1.55); b.bx(FREE, (x - 0.13, 3.72, 0.0), (x + 0.13, 4.85, 0.26), '#cbc7bb', '-y')          # 石の玉垣
+        for y in (4.05, 4.5): b.bx(FREE, (min(k * 8.4, k * 33.6), y, 0.06), (max(k * 8.4, k * 33.6), y + 0.16, 0.20), '#cbc7bb')
+    # 拝殿：神門の奥に、ひとまわり大きい銅板葺きの屋根（千木・鰹木つき）
+    zb = Z - 21.0; b.bx(FREE, (-12, H, zb - 13), (12, H + 1.5, zb + 1.2), STONE, '-y')
+    for x in (-10.5, -7, -3.5, 3.5, 7, 10.5): b.cyl('LRT_Plain', (x, H + 1.5, zb), (x, H + 7.4, zb), 0.28, 0.28, 12, '#7b5b40', '')
+    b.bx(FREE, (-10.6, H + 1.5, zb - 11), (10.6, H + 7.4, zb - 1.6), '#ece6d8', '-y'); [b.bx(FREE, (x - 1.4, H + 1.6, zb - 1.6), (x + 1.4, H + 5.6, zb - 1.5), '#6b4e36', '-y') for x in (-7, -3.5, 0, 3.5, 7)]
+    b.bx(FREE, (-11.4, H + 7.3, zb - 11.6), (11.4, H + 7.8, zb + 0.9), '#8d6c4c'); curved_roof(b, 29.0, zb + 4.2, zb - 15.2, H + 7.9, 7.4, CU, 0.34); yr = H + 7.9 + 7.4; zr = zb - 5.5
+    for i in range(7): x = -6.0 + i * 2.0; b.cyl('LRT_Plain', (x, yr + 0.72, zr - 0.95), (x, yr + 0.72, zr + 0.95), 0.2, 0.2, 10, '#8a6a4b')
+    for k in (-1, 1):
+        for s in (-1, 1): b.tube('LRT_Plain', [(k * 9.0, yr - 0.3, zr + s * 1.0), (k * 9.0, yr + 2.5, zr - s * 1.0)], 0.13, 6, '#7b5b40')
     # 神門：柱・扉・二重に見える深い軒
     z0 = Z - 5.0; b.bx(FREE, (-8, H, z0 - 6), (8, H + 0.6, z0 + 0.8), STONE, '-y')
     for x in (-6.4, -3.6, -1.7, 1.7, 3.6, 6.4): [b.cyl('LRT_Plain', (x, H + 0.6, q), (x, H + 5.6, q), 0.24, 0.24, 12, '#7b5b40', '') for q in (z0, z0 - 4.6)]
@@ -112,4 +129,4 @@ if 'norender' not in args():
     for o, (x, z) in zip(OB, ((0, 14), (0, 0), (8, 10), (300, 0), (600, 0), (622, 6))): o.matrix_world = Matrix.Translation((x, -z, 0))
     stage(None, (0.35, 0.7, 0.6)); bpy.ops.mesh.primitive_plane_add(size=4000, location=(0, 0, -0.02)); m = bpy.data.materials.new('_g'); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.2, 0.2, 0.19, 1); bpy.context.object.data.materials.append(m)
     c = bpy.data.objects.new('_cam', bpy.data.cameras.new('_cam')); bpy.context.scene.collection.objects.link(c); bpy.context.scene.camera = c; c.data.clip_end = 3000
-    shot('wt_shrine', (9, 4, 40), (0, 8, 0), 22); shot('wt_expwy', (250, 4, 12), (300, 6, 0), 24); shot('wt_terrace', (582, 4, 24), (604, 3, 0), 24)
+    shot('wt_shrine', (9, 4, 40), (0, 8, 0), 22); shot('wt_shrine2', (-20, 16, 40), (0, 14, -30), 24)

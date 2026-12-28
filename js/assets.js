@@ -4,7 +4,7 @@
   const T = window.THREE, $ = id => document.getElementById(id);
   const CDN = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/gltf/';
   // 値は進み具合の計算に使うおおよそのバイト数
-  const FILES = { bridge_parts: 10212, car_end: 816712, car_mid: 499200, bellows: 18316, station_shelter: 101952, catenary_pole: 41264, signals: 105180, street_tree: 203584, traffic_cars: 196684, passenger: 660920, streetscape: 316548, buildings_hero: 112972, landmarks: 893620, plateau: 337524, yoto: 553592, jr_station_crossing: 922616, oya_scenery: 840504, west_town: 115272 };
+  const FILES = { west_center: 150696, jr_portal: 685556, bridge_parts: 10212, car_end: 1292276, car_mid: 486072, bellows: 18316, station_shelter: 101952, catenary_pole: 41264, signals: 105180, street_tree: 203584, traffic_cars: 196684, passenger: 660920, streetscape: 316548, buildings_hero: 112972, landmarks: 893620, plateau: 337524, yoto: 553592, jr_station_crossing: 769036, oya_scenery: 840504, west_town: 166080 };
   const TIMEOUT = 30000, LOAD_SHARE = 0.45;
   const B = window.LRT_BOOT = { done: false, missing: [], shown: 0 };
 
@@ -47,9 +47,10 @@
     g.setIndex(src.index); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
   }
   // { 部品名: { pos, prims: [{ m: 素材名, g: 形状 }] } } に整える。画像つきの素材は src に、骨組みは rig（骨の名前と位置）に残す
-  function tidy(gltf) {
+  function tidy(gltf, file) {
+    const skin = n => /^car_/.test(file) && /^LRT_(Paint|Gloss)$/.test(n); // 車体の塗装は GLB に焼いた展開図のまま使う（車端の画像を中間車も使う）
     const out = {};
-    gltf.scene.children.forEach(node => { const prims = []; node.traverse(o => { if (o.isMesh) { const q = { m: o.material.name.replace(/[._]\d+$/, ''), g: clean(o.geometry, !!o.material.map) }; if (o.material.map) q.src = o.material; if (o.isSkinnedMesh) q.rig = o.skeleton.bones.map((b, i) => ({ name: b.name.replace(/[._]\d+$/, ''), pos: new T.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[i].clone().invert()) })); prims.push(q); } }); out[node.name.replace(/^Rig_/, '')] = { pos: node.position.toArray(), prims }; });
+    gltf.scene.children.forEach(node => { const prims = []; node.traverse(o => { if (o.isMesh) { const n = o.material.name.replace(/[._]\d+$/, ''), q = { m: n, g: clean(o.geometry, !!o.material.map || skin(n)) }; if (o.material.map) q.src = o.material; if (o.isSkinnedMesh) q.rig = o.skeleton.bones.map((b, i) => ({ name: b.name.replace(/[._]\d+$/, ''), pos: new T.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[i].clone().invert()) })); prims.push(q); } }); out[node.name.replace(/^Rig_/, '')] = { pos: node.position.toArray(), prims }; });
     return out;
   }
   function loadAll() {
@@ -61,7 +62,7 @@
     return Promise.all(names.map(k => new Promise(done => {
       const end = v => { clearTimeout(timer); got[k] = 1; if (v) out[k] = v; else B.missing.push(k); show(); done(); };
       const timer = setTimeout(() => end(null), TIMEOUT);
-      const go = left => loader.load(`assets/models/${k}.glb`, g => { try { end(tidy(g)); } catch (e) { console.warn('GLB', k, e); end(null); } }, e => { got[k] = Math.min(0.9, e.loaded / FILES[k]); show(); }, () => left ? setTimeout(go, 600, left - 1) : end(null)); // 通信の瞬断は2回まで取り直す
+      const go = left => loader.load(`assets/models/${k}.glb`, g => { try { end(tidy(g, k)); } catch (e) { console.warn('GLB', k, e); end(null); } }, e => { got[k] = Math.min(0.9, e.loaded / FILES[k]); show(); }, () => left ? setTimeout(go, 600, left - 1) : end(null)); // 通信の瞬断は2回まで取り直す
       go(2);
     }))).then(() => { draco.dispose(); if (B.missing.length) console.warn('GLB を読み込めなかったため従来モデルで表示します: ' + B.missing.join(', ')); return out; });
   }

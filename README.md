@@ -85,6 +85,7 @@ python -m http.server 8000
 | `js/west.js` | 西側の高架・地形・大谷の景色を組み立てる |
 | `js/audio.js` | 音（Tone.js）：モーター音・警笛・ドア・きしみ・雨上がりの環境音 |
 | `js/sound-data.js` | 録音した車内放送など |
+| `js/voice-data.js`・`assets/audio/west_voice.mp3` | 西側の駅名放送とドアの開閉音（`scripts/build_voice.py` で作る） |
 | `assets/models/*.glb` | Draco 圧縮済みモデル |
 | `assets/vendor/` | postprocessing 6.29.3、Tone.js 15.1.22（ライセンス同梱） |
 | `scripts/import_plateau.py` | PLATEAU の建物データを取り込むスクリプト |
@@ -106,6 +107,9 @@ blender --background --factory-startup --python assets/blender/build_signals.py
 blender --background --factory-startup --python assets/blender/build_bridge.py
 blender --background --factory-startup --python assets/blender/build_jr_station.py    # JR宇都宮駅
 blender --background --factory-startup --python assets/blender/build_west_town.py     # 二荒山神社・高速道路など
+blender --background --factory-startup --python assets/blender/build_west_center.py   # 駅西口の歩行者デッキ・広場・ビルの部品
+blender --background --factory-startup --python assets/blender/build_jr_portal.py     # 東西連絡の高架下
+blender --background --factory-startup --python assets/blender/build_hu300_game.py   # HU300 の車体
 blender --background --factory-startup --python assets/blender/build_oya_scenery.py   # 大谷の岩山・平和観音・資料館
 blender --background --factory-startup --python assets/blender/build_tree.py
 blender --background --factory-startup --python assets/blender/build_cars.py
