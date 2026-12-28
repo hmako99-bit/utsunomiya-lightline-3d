@@ -1,7 +1,7 @@
 // 西側（JR宇都宮駅をまたぐ高架 → 大通り → 大谷街道 → 大谷資料館）の区画を組み立てる。
 // 路線の座標は s=-u（u=宇都宮駅東口から西への距離）。横位置 lat は + が下り（芳賀方面）の右手＝大谷へ向かう電車の左手
 window.LRT_WEST = ctx => {
-  const { kitTower, T, clamp, WD, WEST, WEND, CH, STATIONS, KIND, MAT, tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, isleOff, railK, wAt, YEL, WHITE, CARCOL } = ctx;
+  const { crop, kitTower, T, clamp, WD, WEST, WEND, CH, STATIONS, KIND, MAT, tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, isleOff, railK, wAt, YEL, WHITE, CARCOL } = ctx;
   const SP = WD.spot, SCEN = -8450, CONC = '#c9c5bb', CONC2 = '#a9a59b', RY = a => new T.Matrix4().makeRotationY(a), has = k => !!KIND[k];
   const HALL = [-313, -250], isle = s => s < -9640;
 
@@ -15,7 +15,7 @@ window.LRT_WEST = ctx => {
   }
   // 世界座標で名所の四角の外へどれだけ出ているか [線路方向, 横]
   const rect = ([s, l, w, d]) => { const p = sampleRoute(s, l), c = Math.cos(p.heading), n = Math.sin(p.heading); return { s, l, w, d, y: s < 0 ? terrainY(s) : 0, out: (x, z) => { const X = x - p.x, Z = z - p.z; return [Math.abs(c * X - n * Z) - w, Math.abs(n * X + c * Z) - d]; } }; };
-  const PADS = [[-9133, -50, 40, 36], [-9204, -48, 30, 34], [-9694, -46, 52, 34], [-9705, 33, 36, 19]].map(rect);
+  const PADS = [[-9133, -50, 40, 36], [-9204, -48, 30, 34], [-9694, -46, 52, 34], [-9705, 33, 36, 19], ...(has('OY_Plaza') ? [[-9040, 63, 26, 23]] : [])].map(rect);
   const near = (x, z, s0, m = 260) => { // いちばん近い線路上の点 [s, 距離]
     let b = 1e12, k = s0; for (let s = Math.max(-WEST, Math.round(s0 - m)); s <= s0 + m; s += 3) { const p = RA[s + WEST]; if (!p) continue; const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; k = s; } } return [k, Math.sqrt(b)];
   };
@@ -26,7 +26,8 @@ window.LRT_WEST = ctx => {
   // --- 建物 ---
   const world = (a, i = 4) => { const p = sampleRoute(a[0]), c = Math.cos(p.heading), s = Math.sin(p.heading); return unpack(a, i).map(([u, v]) => [p.x + c * u + s * v, p.z - s * u + c * v]); };
   const poly = (P, st = 4) => { const o = []; P.forEach((a, i) => { const q = P[(i + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / st)); for (let k = 0; k < n; k++) o.push([a[0] + (q[0] - a[0]) * k / n, a[1] + (q[1] - a[1]) * k / n]); }); return o; };
-  const RECT = [[-150, -130, -168, -38], [-142, -60, -322, -80], ...(has('SW_Deck') ? [[-206, -120, -44, 102], [-220, -204, -44, -26], [-197, -138, -200, -40]] : [])]; // 西口の駅ビル、在来線の構内
+  const EGR = has('EG_Glass') ? [[4.4, 45, -188, -30], [54, 84, -187, -62], [-50, -4.4, -187, -69]] : [], inE = (x, z) => EGR.some(r => x > r[0] && x < r[1] && z > r[2] && z < r[3]); // 東口の再開発の敷地
+  const RECT = [[-150, -130, -168, -38], [-142, -60, -322, -80], ...(has('SW_Deck') ? [[-206, -120, -44, 102], [-220, -204, -44, -26], [-197, -138, -200, -40]] : []), ...EGR]; // 西口の駅ビル、在来線の構内
   // 東側の建物データのうち、新しい線路と駅構内に当たるもの
   const hitMemo = new Map();
   function hit(a) {
@@ -43,11 +44,11 @@ window.LRT_WEST = ctx => {
     const h = new T.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(o); return h;
   }
   // 名所を置く場所にある元データの建物は作らない [s, lat, 線路方向の半幅, 横の半幅]
-  const CLEAR = [[-1645, -88, 40, 76], [-6897, 0, 19, 130], [-6772, -44, 34, 30], [-9133, -52, 42, 46], [-9204, -50, 34, 44], [-9696, -44, 58, 42], [-8921, 44, 22, 18], [-9705, 31, 38, 20]], CB = CLEAR.map(rect);
+  const CLEAR = [[-1645, -88, 40, 76], [-6897, 0, 19, 130], [-6772, -44, 34, 30], [-9133, -52, 42, 46], [-9204, -50, 34, 44], [-9696, -44, 58, 42], [-8921, 44, 22, 18], [-9705, 31, 38, 20], ...(has('OY_Plaza') ? [[-9040, 63, 27, 24], [-8790, -58, 26, 19]] : [])], CB = CLEAR.map(rect);
   const eastBox = EB.map(a => { const P = world(a); return [Math.min(...P.map(p => p[0])), Math.max(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[1]))]; }).filter(b => b[1] < -120);
   function gone(a) {
     const L = unpack(a, 4), al = L.map(q => q[1]), m = (Math.min(...al) + Math.max(...al)) / 2, s = a[0] + (Math.min(...L.map(q => q[0])) + Math.max(...L.map(q => q[0]))) / 2;
-    const P = world(a), mx = P.reduce((t, p) => t + p[0], 0) / P.length, mz = P.reduce((t, p) => t + p[1], 0) / P.length;
+    const P = world(a), mx = P.reduce((t, p) => t + p[0], 0) / P.length, mz = P.reduce((t, p) => t + p[1], 0) / P.length; if ((EGR.length && a[0] > -420 && P.some(p => inE(...p))) || (has('OY_Minka') && s < SCEN)) return true; // 大谷の建物は oyaTown が石蔵や民家で描く
     if (CB.some(q => Math.abs(s - q.s) < 260 && Math.max(...q.out(mx, mz)) < 2) || (s < SCEN && ROCKS.some(q => Math.hypot(q.x - mx, q.z - mz) < q.rad * q.sc + 3))) return true; if (a[0] > -900 && eastBox.some(b => P.some(p => p[0] > b[0] - 1 && p[0] < b[1] + 1 && p[1] > b[2] - 1 && p[1] < b[3] + 1))) return true;
     return poly(P, 5).some(([x, z]) => near(x, z, a[0], 200)[1] < (a[0] < SCEN ? (latOf(x, z, near(x, z, a[0], 200)[0]) > 0 ? 18.5 : 8.5) : a[0] > -845 ? 9 : 15.7));
   }
@@ -101,7 +102,8 @@ window.LRT_WEST = ctx => {
       for (const k of [-1, 1]) {
         sheet(b, 'plain', p, q, k < 0 ? -w : 3.35, k < 0 ? -3.35 : w, s => railY(s) + 0.01, w > 5 ? '#d8d3c8' : CONC, 5);
         wall(b, 'plain', p, q, k * w, under, s => railY(s) + 0.34, '#d2cfc6', k); wall(b, 'plain', p, q, k * (w - 0.22), s => railY(s), s => railY(s) + 0.34, '#bdb9af', -k); sheet(b, 'plain', p, q, k < 0 ? -w : w - 0.22, k < 0 ? 0.22 - w : w, s => railY(s) + 0.34, '#dedbd2', 5);
-        for (let s = Math.ceil(p / 2.5) * 2.5; s < q - 1; s += 2.5) if (!(m < -390 && m > -450 && k > 0 && s > -428 && s < -410)) b.inst('Rail', frame(s + 1.25, k * (w - 0.11), 0.34));
+        for (let s = Math.ceil(p / 2.5) * 2.5; s < q - 1; s += 2.5) if (!(m < -390 && m > -450 && k > 0 && s > -428 && s < -410)) b.inst(has('EG_Glass') && s > -262 ? (k < 0 && s > -196 && s < -118 ? 'EG_Noise' : 'EG_Glass') : 'Rail', frame(s + 1.25, k * (w - 0.11), 0.34));
+        if (has('EG_Rib')) for (let s = Math.ceil(p / 6) * 6; s < q - 1; s += 6) if (s > -262 && s < -20) { const u = under(s), h = railY(s) + 0.10 - u; if (h < 0.5) continue; const c = sampleRoute(s, k * w); b.inst('EG_Rib', RY(c.heading + (k > 0 ? 0 : Math.PI)).setPosition(c.x, u, c.z).multiply(new T.Matrix4().makeScale(1, h, 1))); }
       }
       // 桁の下面
       const N = steps(p, q, 5); for (let i = 0; i < N.length - 1; i++) { const s = N[i], e = N[i + 1]; if (railY(s) - terrainY(s) < 1.4) continue; b.quad('plain', null, [at(s, w, under(s)), at(s, -w, under(s)), at(e, -w, under(e)), at(e, w, under(e))], '#8f8b82'); }
@@ -130,8 +132,9 @@ window.LRT_WEST = ctx => {
   }
 
   // --- 大谷の岩山 ---
-  const ROCKS = (() => { const r = rng(4242), o = [], put = (k, s, l, rot, sc, rad) => { const p = sampleRoute(s, l), n = near(p.x, p.z, s, 300)[1]; if (n < rad * sc + (l > 0 ? 18 : 6.4)) return; if (CB.slice(3).some(q => Math.max(...q.out(p.x, p.z)) < rad * sc * 0.8)) return; if (o.some(q => Math.hypot(q.x - p.x, q.z - p.z) < (q.rad * q.sc + rad * sc) * 0.62)) return; o.push({ k, s, l, rot, sc, rad, x: p.x, z: p.z }); };
-    if (!WD.rel) return o;
+  const LANE = 86.4; // 姿川の向こうの集落を通る小道
+  const ROCKS = (() => { const r = rng(4242), o = []; let put = (k, s, l, rot, sc, rad) => { const p = sampleRoute(s, l), n = near(p.x, p.z, s, 300)[1]; if (n < rad * sc + (l > 0 ? 18 : 6.4)) return; if (CB.slice(3).some(q => Math.max(...q.out(p.x, p.z)) < rad * sc * 0.8)) return; if (o.some(q => Math.hypot(q.x - p.x, q.z - p.z) < (q.rad * q.sc + rad * sc) * 0.62)) return; o.push({ k, s, l, rot, sc, rad, x: p.x, z: p.z }); };
+    if (!WD.rel) return o; const put0 = put; put = (k, s, l, ...a) => { if (has('OY_Plaza') && s < SCEN && s > -9330 && l > 0 && Math.abs(l - LANE) < a[2] * a[1] * 0.8 + 4) return; put0(k, s, l, ...a); };
     // 切り通し（大谷橋のすぐ先）
     put('OY_CutA', -8500, -26, 0, 0.62, 8); put('OY_CutB', -8538, -25, 0, 0.7, 8); put('OY_CutB', -8512, 44, Math.PI, 0.72, 8); put('OY_CragC', -8560, 62, 2.6, 0.7, 14);
     // 終点：切り立つ採石場の壁
@@ -141,8 +144,8 @@ window.LRT_WEST = ctx => {
       put(k, -u, -(24 + r() * 34 + (u < 9040 ? 26 : 0)), r() * 6.3, v * (0.6 + r() * 0.5), rad); if (r() < 0.62) put(k, -u - 9, (u > 9330 ? 40 : 58) + r() * 60, r() * 6.3, v * (0.5 + r() * 0.5), rad); if (r() < 0.6) put('OY_CragC', -u, -(92 + r() * 50), r() * 6.3, 0.9 + r() * 0.6, 20);
     } return o; })();
   function rocks(b, r, inC) {
-    ROCKS.forEach(q => { if (!inC(q.s)) return; const p = sampleRoute(q.s, q.l), y = ground(q.s, q.l), cut = /Cut/.test(q.k); b.inst(q.k, RY(p.heading + q.rot).setPosition(p.x, y - 0.8, p.z).multiply(new T.Matrix4().makeScale(q.sc, q.sc, q.sc)));
-      const H = { OY_CragA: 26, OY_CragB: 33, OY_CragC: 20, OY_Low: 7, OY_CutA: 27, OY_CutB: 21 }[q.k] * q.sc, W = { OY_CragA: 10, OY_CragB: 6, OY_CragC: 15, OY_Low: 3, OY_CutA: 18, OY_CutB: 15 }[q.k] * q.sc; b.woods = true; for (let i = 0, n = q.k === 'OY_Low' ? 2 : 7; i < n; i++) { const a = r() * 6.3, d = Math.sqrt(r()), M = RY(p.heading + q.rot).setPosition(p.x, y, p.z); tree(b, M, Math.cos(a) * d * W, cut ? -5 * q.sc + Math.sin(a) * d * 3 : Math.sin(a) * d * W * 0.45, 3 + r() * 3.5, r, r() < 0.6 ? 'cherry' : 'broad'); const L = b.I && ['Wood_A', 'Wood_B', 'Wood_C'].map(k => b.I[k]).filter(Boolean); void L; }
+    ROCKS.forEach(q => { if (!inC(q.s)) return; const p = sampleRoute(q.s, q.l), y = ground(q.s, q.l), cut = /Cut/.test(q.k), sy = has('OY_Ridge') ? { OY_CragA: 0.86, OY_CragB: 0.66 }[q.k] || 1 : 1; b.inst(q.k, RY(p.heading + q.rot).setPosition(p.x, y - 0.8, p.z).multiply(new T.Matrix4().makeScale(q.sc, q.sc * sy, q.sc))); if (has('OY_Ridge')) foot(b, r, q, p, y); // 細く高い岩は低くする
+      const H = { OY_CragA: 26, OY_CragB: 33, OY_CragC: 20, OY_Low: 7, OY_CutA: 27, OY_CutB: 21 }[q.k] * q.sc * sy, W = { OY_CragA: 10, OY_CragB: 6, OY_CragC: 15, OY_Low: 3, OY_CutA: 18, OY_CutB: 15 }[q.k] * q.sc; b.woods = true; for (let i = 0, n = q.k === 'OY_Low' ? 2 : 7; i < n; i++) { const a = r() * 6.3, d = Math.sqrt(r()), M = RY(p.heading + q.rot).setPosition(p.x, y, p.z); tree(b, M, Math.cos(a) * d * W, cut ? -5 * q.sc + Math.sin(a) * d * 3 : Math.sin(a) * d * W * 0.45, 3 + r() * 3.5, r, r() < 0.6 ? 'cherry' : 'broad'); const L = b.I && ['Wood_A', 'Wood_B', 'Wood_C'].map(k => b.I[k]).filter(Boolean); void L; }
       // 岩の上へ載せる（木は足元の高さで作られるので、置いた直後に持ち上げる）
       ['Wood_A', 'Wood_B', 'Wood_C'].forEach(k => { const L = b.I && b.I[k]; if (!L) return; for (const e of L) if (!e.done) { e[0].elements[13] = y + H - 1.6; e.done = 1; } }); b.woods = false; });
   }
@@ -159,7 +162,7 @@ window.LRT_WEST = ctx => {
     for (let s = Math.ceil(A / 10) * 10; s < Z - 5; s += 10) sheet(b, 'paint', s, s + 5, q => (e0(q) + e1(q)) / 2 - 0.07, q => (e0(q) + e1(q)) / 2 + 0.07, q => y(q) + 0.026, YEL, 5);
     for (const [f, k] of [[e0, -1], [e1, 1]]) { const a = k < 0 ? s => f(s) - 0.3 : f, c = k < 0 ? f : s => f(s) + 0.3; sheet(b, 'kerb', A, Z, a, c, s => y(s) + 0.10, '#cfcbbd', 5); const N = steps(A, Z, 5); for (let i = 0; i < N.length - 1; i++) { const s = N[i], e = N[i + 1], l = q => f(q), V = [at(s, l(s), y(s)), at(e, l(e), y(e)), at(e, l(e), y(e) + 0.10), at(s, l(s), y(s) + 0.10)]; b.quad('kerb', null, k > 0 ? [V[1], V[0], V[3], V[2]] : V, '#aca898'); } }
     sheet(b, 'pave', A, Z, s => e1(s) + 0.3, s => e1(s) + 2.7, s => y(s) + 0.09, '#d9d6c6', 5, 0.3); // 大谷石を敷いた歩道
-    for (let s = Math.ceil(A / 2.5) * 2.5; s < Z - 2.5; s += 2.5) if (s > -9330 && !nearCross(s, 12)) b.inst('Rail', on(s + 1.25, e1(s) + 2.85, 0, 0.06)); // 川沿いの柵
+    for (let s = Math.ceil(A / 2.5) * 2.5; s < Z - 2.5; s += 2.5) if (s > -9330 && !nearCross(s, 12) && !(has('OY_Plaza') && BRID.some(q => Math.abs(s + 1.25 - q[0]) < q[1] / 2 + 0.9))) b.inst('Rail', on(s + 1.25, e1(s) + 2.85, 0, 0.06)); // 川沿いの柵
     for (let s = Math.ceil(A / 40) * 40; s < Z; s += 40) { const M = on(s, e1(s) + 2.2); b.cyl('metal', M, 0, 2.1, 0, 0.05, 0.07, 4.2, '#3d3a34', 8); b.box('plain', M, 0, 4.25, 0, 0.34, 0.36, 0.34, '#2f2d28'); b.box('lamp', M, 0, 4.22, 0, 0.26, 0.24, 0.36, '#fff', { all: 1 }); b.flat('pool', M, 0, 0.1, -1.5, 12, 11, '#fff', 0, [[0, 0], [1, 0], [1, 1], [0, 1]]); }
     // 右手の石塀・石蔵・店先
     for (let s = Math.ceil(A / 8) * 8; s < Z - 8; s += 8) { const u = -s; if (u > 9080 || CLEAR.slice(3).some(([c, , w]) => Math.abs(s - c) < w - 6)) continue; if ((u / 8 | 0) % 7 < 5 && has('OY_Wall')) b.inst('OY_Wall', on(s + 4, -7.6)); }
@@ -235,13 +238,111 @@ window.LRT_WEST = ctx => {
       const M = on(-6772, -44, 0, 0); b.flat('asphalt', M, 0, -0.1, 0, 62, 46, '#dededc'); for (const z of [-15, -5, 7, 17]) for (let i = -10; i < 11; i++) { b.flat('paint', M, i * 2.7, -0.085, z, 0.11, 4.8, WHITE); if (i < 10 && r() < 0.62) carStatic(b, M.clone().multiply(RY(Math.PI / 2).setPosition(i * 2.7 + 1.35, -0.1, z)), pick(r, CARCOL), Math.abs(z) > 6); } if (has('WT_Arrow')) b.inst('WT_Arrow', on(-6738, -19));
     }
     if (inC(-8921) && has('WT_Terrace')) b.inst('WT_Terrace', on(-8921, 41, Math.PI));
-    if (inC(-9133) && has('OY_Kannon')) { b.inst('OY_Kannon', on(-9133, -62)); b.flat('pave', on(-9133, -36, 0, 0.06), 0, 0, 0, 46, 52, '#dcd8c8', 0.25); for (let i = 0; i < 12; i++) person(b, on(-9133 + (r() - 0.5) * 34, -16 - r() * 36, r() * 6.3, 0.07), 0, 0, r); const g = G(on(-9112, -9.4, 0, 0)); bigSign(g, '平和観音 →', 3.2, 0.7, 0, 1.9, 0.1, 0, '#4a3a28', '#f3ead2'); b.box('plain', on(-9112, -9.5), 0, 1.15, 0, 3.4, 2.3, 0.14, '#4a3a28', { all: 1 }); }
-    if (inC(-9204) && has('OY_Temple')) { b.inst('OY_Temple', on(-9204, -32)); b.flat('pave', on(-9204, -20, 0, 0.05), 0, 0, 0, 22, 34, '#d5d0be', 0.25); }
+    if (inC(-9133) && has('OY_Kannon')) { b.inst('OY_Kannon', on(-9133, -62)); if (has('OY_Plaza')) { b.inst('OY_Plaza', on(-9133, -62)); wallTop(b, r); } b.flat('pave', on(-9133, -36, 0, has('OY_Plaza') ? -0.03 : 0.06), 0, 0, 0, 46, 52, '#dcd8c8', 0.25); for (let i = 0; i < 12; i++) person(b, on(-9133 + (r() - 0.5) * 34, -16 - r() * 36, r() * 6.3, 0.07), 0, 0, r); const g = G(on(-9112, -9.4, 0, 0)); bigSign(g, '平和観音 →', 3.2, 0.7, 0, 1.9, 0.1, 0, '#4a3a28', '#f3ead2'); b.box('plain', on(-9112, -9.5), 0, 1.15, 0, 3.4, 2.3, 0.14, '#4a3a28', { all: 1 }); }
+    if (inC(-9204) && has('OY_Temple')) { b.inst('OY_Temple', on(-9204, -32)); if (has('WT_Lantern')) for (const l of [-9.5, -13, -16.5]) for (const e of [-1, 1]) b.inst('WT_Lantern', on(-9204 + e * 4.6, l, 0, 0.04, 0.8)); if (has('OY_Rubble')) for (const e of [-1, 1]) { b.inst('OY_Rubble', on(-9204 + e * 27, -30, e, 0, 0.8)); for (let i = 0; i < 5; i++) tree(b, on(-9204 + e * (13 + i * 3.2), -23 - r() * 3), 0, 0, 1.1 + r() * 0.7, r, 'shrub'); } b.flat('pave', on(-9204, -20, 0, 0.05), 0, 0, 0, 22, 34, '#d5d0be', 0.25); }
     if (inC(-9700) && has('OY_Museum')) {
       const M = on(-9694, -37); b.inst('OY_Museum', M); b.flat('pave', M, 0, 0.03, 12, 96, 36, '#dbd8c9', 0.22); for (let i = 0; i < 16; i++) person(b, M.clone().multiply(TT((r() - 0.5) * 60, 0.03, 9 + r() * 14)).multiply(RY(r() * 6.3)), 0, 0, r);
       const N = on(-9705, 27); b.flat('asphalt', N, 0, 0.02, 2, 52, 26, '#dededc'); for (let i = -8; i < 9; i++) { b.flat('paint', N, i * 2.8, 0.035, 8, 0.11, 5, WHITE); if (i < 8 && r() < 0.6) carStatic(b, N.clone().multiply(RY(Math.PI / 2).setPosition(i * 2.8 + 1.4, 0.02, 8)), pick(r, CARCOL), false); } const g = G(N); b.cyl('metal', N, 22, 2, -8, 0.07, 0.07, 4, '#8d9294', 8); bigSign(g, 'P', 1.1, 1.1, 22, 3.6, -8.1, Math.PI, '#1c56a8', '#fff');
     }
     for (const [s, t] of [[-1290, '宮島町通り'], [-3560, '栃木県立美術館'], [-5420, '宇都宮環状線'], [-6700, '大谷スマートIC'], [-8340, '大谷橋  姿川'], [-8475, '大谷の切り通し'], [-9345, '大谷景観公園']]) if (inC(s)) { const M = on(s, -14.6); if (s < SCEN) continue; b.cyl('metal', M, 0, 1.5, 0, 0.05, 0.05, 3.0, '#6d6a60', 8); const g = G(M); bigSign(g, t, 2.6, 0.56, 0, 2.8, 0.08, 0, '#5a4630', '#f5efdf'); }
+  }
+
+  // --- 大谷：岩の足元、尾根、集落・田畑・林。地面は land() と同じ折れ線の高さに合わせる ---
+  const BAND = [15.7, 20, 30, 45, 65, 90, 125, 170, 230, 420], SC = (x, y, z) => new T.Matrix4().makeScale(x, y, z);
+  const landY = (s, l) => { const k = l < 0 ? -1 : 1, a = Math.abs(l); let j = 0; while (j < BAND.length - 2 && BAND[j + 1] < a) j++; const g = q => ground(q, k * BAND[j]) + (ground(q, k * BAND[j + 1]) - ground(q, k * BAND[j])) * clamp((a - BAND[j]) / (BAND[j + 1] - BAND[j]), 0, 1), s0 = Math.floor(s / 10) * 10, f = (s - s0) / 10; return g(s0) * (1 - f) + g(s0 + 10) * f - 0.24; };
+  const onL = (s, l, rot = 0, y = 0, sc = 1) => { const p = sampleRoute(s, l); return RY(p.heading + rot).setPosition(p.x, landY(s, l) + y, p.z).multiply(SC(sc, sc, sc)); };
+  const BRID = [[-9040, 7.2], [-8700, 3.2]]; // 姿川に架かる橋 [s, 幅]
+  // 岩の足元：岩屑・下草・低木で、地面からいきなり生えて見えないようにする
+  function foot(b, r, q, p, y) {
+    const R = q.rad * q.sc, n = q.k === 'OY_Low' ? 3 : 6, h0 = p.heading + q.rot; for (let i = 0; i < n; i++) { const a = (i + r() * 0.6) / n * 6.283, e = R * (0.82 + r() * 0.22), x = p.x + Math.cos(a) * e, z = p.z + Math.sin(a) * e * 0.8, [s, d] = near(x, z, q.s, 120), l = latOf(x, z, s); if (d < (l > 0 ? 38 : 9.5) || CB.slice(3).some(c => Math.max(...c.out(x, z)) < 2)) continue; const g = landY(s, l) + 0.05, M = RY(h0 + a).setPosition(x, g, z); if (i % 2 === 0) { const sc = 0.45 + r() * 0.5; b.inst('OY_Rubble', M.clone().multiply(SC(sc, sc, sc))); } for (let j = 0; j < 3; j++) { const o = [(r() - 0.5) * 6, (r() - 0.5) * 4]; if (j < 1) tree(b, M, o[0], o[1], 1.2 + r() * 1.2, r, 'shrub'); else tuft(b, M, o[0], o[1], 1 + r() * 0.9, 0.7 + r() * 0.5, pick(r, ['#8f9a4e', '#7c8a4a', '#6d8040']), r); } }
+  }
+  // 隣りあう岩を低い尾根でつなぐ
+  const RIDGE = has('OY_Ridge') ? (() => { const o = []; ROCKS.forEach((a, i) => { let n = 0; for (let j = i + 1; j < ROCKS.length && n < 1; j++) { const c = ROCKS[j], dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz); if (Math.sign(a.l) !== Math.sign(c.l) || d < 20 || d > 74) continue; const L = (d + 16) / 62, x = (a.x + c.x) / 2, z = (a.z + c.z) / 2, s = (a.s + c.s) / 2, w = 0.62 + 0.3 * L; let ok = true; for (let t = -0.5; t <= 0.51 && ok; t += 0.125) { const X = x + dx * t * 1.1, Z = z + dz * t * 1.1, e = near(X, Z, s, 200), l = latOf(X, Z, e[0]); if (e[1] < 9 * w + (l > 0 ? 40 : 7) || (l > 0 && e[0] > -9330 && Math.abs(l - LANE) < 9 * w + 4) || CB.slice(3).some(q => Math.max(...q.out(X, Z)) < 7 * w)) ok = false; } if (!ok) continue; n++; o.push({ s, x, z, ry: -Math.atan2(dz, dx), L, w }); } }); return o; })() : [];
+  function ridges(b, r, inC) { RIDGE.forEach(q => { if (!inC(q.s)) return; const [s] = near(q.x, q.z, q.s, 120), y = landY(s, latOf(q.x, q.z, s)), h = 0.62 + r() * 0.4, M = RY(q.ry).setPosition(q.x, y - 0.6, q.z); b.inst('OY_Ridge', M.clone().multiply(SC(q.L, h, q.w))); b.woods = true; for (let i = 0; i < 6; i++) tree(b, M, (r() - 0.5) * 44 * q.L, (r() - 0.5) * 3, 3.4 + r() * 3, r, 'broad'); for (let i = 0; i < 6; i++) tree(b, M, (r() - 0.5) * 54 * q.L, (i % 2 ? 1 : -1) * 8.6 * q.w, 3 + r() * 3.5, r, i % 3 ? 'broad' : 'cherry'); b.woods = false; }); }
+  // 平和観音の壁の上と両脇の緑
+  function wallTop(b, r) {
+    const M = on(-9133, -62), top = [[-34, -25, 24, 1.5], [-25, -17, 31, -1.8], [-17, -9.6, 36, -4.4], [-9.6, 9.6, 37.5, -9.5], [9.6, 17, 37, -4], [17, 26, 32, -1.2], [26, 35, 26, 2.2]]; b.woods = true;
+    for (const [x0, x1, H, z] of top) for (let i = 0; i < (x1 - x0) / 1.7; i++) tree(b, M.clone().multiply(TT(x0 + r() * (x1 - x0), H - 0.7, z - 1.4 - r() * 9)), 0, 0, 3 + r() * 3.4, r, r() < 0.3 ? 'cherry' : 'broad');
+    for (const e of [-1, 1]) for (let i = 0; i < 9; i++) tree(b, M.clone().multiply(TT(e * (36 + r() * 6), 0, -14 + r() * 26)), 0, 0, 5 + r() * 5, r, 'broad');
+    // 四角い壁に見えないように、両端と上の角を自然の岩で崩す
+    for (const [k, x, y, z, a, sx, sy, sz] of [['OY_CragA', -36, -0.8, -7, 0.3, 0.9, 0.84, 0.85], ['OY_CragA', 37, -0.8, -7, 2.9, 0.9, 0.90, 0.85], ['OY_CragC', -26, 14, -15, 0.1, 0.62, 0.95, 0.5], ['OY_CragC', 27, 14, -15, 3.2, 0.62, 1.0, 0.5], ['OY_Low', -21, 27.5, -9, 0.4, 0.95, 0.9, 1.1], ['OY_Low', 21.5, 28.5, -9, 2.1, 0.95, 0.9, 1.1], ['OY_Low', -13, 33, -12, 1.2, 0.8, 0.9, 1.0], ['OY_Low', 13, 34, -12, 0.2, 0.85, 0.8, 1.0], ['OY_Ridge', 0, 34.5, -16, 0, 0.42, 0.75, 0.5]]) if (has(k)) b.inst(k, M.clone().multiply(TT(x, y, z)).multiply(RY(a)).multiply(SC(sx, sy, sz)));
+    for (const [x, y, z] of [[-36, 21, -7], [37, 23, -7], [-26, 32, -14], [27, 33, -14], [0, 40, -16]]) for (let i = 0; i < 5; i++) tree(b, M.clone().multiply(TT(x + (r() - 0.5) * 11, y - 1.5, z + (r() - 0.5) * 4)), 0, 0, 3 + r() * 3, r, 'broad');
+    ['Wood_A', 'Wood_B', 'Wood_C'].forEach(k => { const L = b.I && b.I[k]; if (L) L.forEach(e => { e.done = 1; }); }); b.woods = false; // あとの rocks() が岩の上へ動かさないように印を付ける
+    for (const e of [-1, 1]) { b.inst('OY_Rubble', M.clone().multiply(TT(e * 31, 0, 4.5))); for (const z of [18, 22, 33.5, 38.5]) tree(b, M, e * 11, z, 1.5 + r() * 0.5, r, 'shrub'); for (const z of [20, 36]) tree(b, M, e * 11, z, 5 + r(), r, 'cherry'); for (let i = 0; i < 7; i++) tuft(b, M, e * (18 + r() * 15), 3.6 + r() * 3, 1.2, 0.8, '#7c8a4a', r); }
+  }
+  let OYW = null; // 元データの建物の位置に、大きさに合う民家・石蔵・店を割り当てる
+  const oyaHouses = () => OYW || (OYW = (() => {
+    const o = []; WD.W.forEach(a => { if (a[0] > SCEN + 40) return; const P = world(a), x = P.reduce((t, p) => t + p[0], 0) / P.length, z = P.reduce((t, p) => t + p[1], 0) / P.length, [s, d] = near(x, z, a[0], 260), l = latOf(x, z, s); if (s > SCEN) return; let A = 0, e = [0, 0, 0]; P.forEach((p, i) => { const q = P[(i + 1) % P.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); A += p[0] * q[1] - q[0] * p[1]; if (L > e[0]) e = [L, q[0] - p[0], q[1] - p[1]]; }); A = Math.abs(A) / 2; if (A < 22) return;
+      const h = Math.abs(Math.sin(x * 3.7 + z * 1.3) * 91.7) % 1, k = A > 330 ? 'OY_Factory' : A > 190 ? (h < 0.4 ? 'OY_Cafe' : h < 0.7 ? 'OY_Shop' : 'OY_Minka') : A > 62 ? (h < 0.38 ? 'OY_Minka2' : h < 0.8 ? 'OY_Minka' : 'OY_Store') : 'OY_Store', R = { OY_Factory: 14, OY_Minka: 8.4, OY_Minka2: 7.4, OY_Cafe: 8, OY_Shop: 8, OY_Store: 5.5 }[k];
+      if (d < R + (l > 0 ? 36 : 8.5) || (l > 0 && s > -9330 && Math.abs(l - LANE) < R + 3) || CB.slice(3).some(q => Math.max(...q.out(x, z)) < R) || ROCKS.some(q => Math.hypot(q.x - x, q.z - z) < q.rad * q.sc + R * 0.7) || RIDGE.some(q => Math.hypot(q.x - x, q.z - z) < 14 + R) || o.some(q => Math.hypot(q.x - x, q.z - z) < q.R + R + 1)) return;
+      const p = sampleRoute(s), f = -Math.atan2(e[2], e[1]), toward = p.heading + (l > 0 ? Math.PI : 0); let ry = f; for (let i = 1; i < 4; i++) if (Math.cos(f + i * Math.PI / 2 - toward) > Math.cos(ry - toward)) ry = f + i * Math.PI / 2; o.push({ x, z, s, l, k, R, ry }); });
+    // 小道に沿った集落：元データのすき間を、屋敷ごとに埋める
+    for (let s = -8600; s > -9320; s -= 23) for (const e of [-1, 1]) { const h = Math.abs(Math.sin(s * 12.9 + e) * 437.5) % 1; if (h > 0.68) continue; const k = h < 0.2 ? 'OY_Minka' : h < 0.36 ? 'OY_Minka2' : h < 0.52 ? 'OY_Store' : h < 0.60 ? 'OY_Cafe' : 'OY_Shop', R = k === 'OY_Store' ? 5.5 : 8.2, l = LANE + e * (R + 5), p = sampleRoute(s, l), hd = sampleRoute(s).heading, d = near(p.x, p.z, s, 200)[1]; if (d < l - 6 || CB.slice(3).some(q => Math.max(...q.out(p.x, p.z)) < R + 1) || ROCKS.some(q => Math.hypot(q.x - p.x, q.z - p.z) < q.rad * q.sc + R * 0.8) || RIDGE.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 14 + R) || o.some(q => Math.hypot(q.x - p.x, q.z - p.z) < q.R + R + 1)) continue; const w = sampleRoute(s, l + e * 3); o.push({ x: w.x, z: w.z, s, l: l + e * 3, k, R, ry: hd + (e > 0 ? Math.PI : 0) }); }
+    return o; })());
+  function oyaTown(b, grp, r, A, Z, inC) {
+    const low = tier() === 'low', H = oyaHouses(), RD = []; WD.R.forEach(a => { const P = []; for (let i = 2; i < a.length; i += 2) P.push([-a[i], a[i + 1] / 10]); fine(P, 7).forEach(p => { if (p[0] > A - 30 && p[0] < Z + 30) RD.push([p[0], p[1], a[0] / 20]); }); });
+    const WT = []; WD.water.forEach(w => { for (let i = 1; i < w.length; i += 2) { const s = -w[i]; if (s > A - 40 && s < Z + 40) WT.push([s, s < -8456 && s > -9240 && w[i + 1] > 0 ? Math.max(24.2, w[i + 1] / 10) : w[i + 1] / 10]); } });
+    const free = (s, l, m, own) => { const p = sampleRoute(s, l); if (near(p.x, p.z, s, 220)[1] < Math.abs(l) - 8) return false; return !(l > 0 && s > -9330 && Math.abs(l - LANE) < m + 3) && !RD.some(q => Math.hypot(q[0] - s, q[1] - l) < q[2] + m) && !WT.some(q => Math.hypot(q[0] - s, q[1] - l) < 9 + m) && !CB.slice(3).some(q => Math.max(...q.out(p.x, p.z)) < m) && !ROCKS.some(q => Math.hypot(q.x - p.x, q.z - p.z) < q.rad * q.sc * 0.9 + m) && !RIDGE.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 16 * q.L + m) && !H.some(q => Math.hypot(q.x - p.x, q.z - p.z) < q.R + m) && !(own || []).some(q => s > q[0] - m && s < q[1] + m && l > q[2] - m && l < q[3] + m); };
+    // 民家・石蔵・店・加工場と、その前庭
+    H.forEach(q => { if (!inC(q.s)) return; const y = landY(q.s, q.l) + 0.16, D = { OY_Factory: 13, OY_Store: 5 }[q.k] || 7.4, M = RY(q.ry).setPosition(q.x, y, q.z).multiply(TT(0, 0, D / 2)), W = q.k === 'OY_Factory' ? 26 : q.k === 'OY_Store' ? 7.6 : 14; b.box('plain', M, 0, -0.62, -D / 2 + 0.5, W, 1.3, D + 3, '#b9b4a2'); b.inst(q.k, M);
+      if (q.k === 'OY_Factory') { b.inst('OY_Blocks', M.clone().multiply(TT(-7, 0.02, 7))); b.inst('OY_Blocks', M.clone().multiply(TT(5, 0.02, 8)).multiply(RY(0.3))); return; }
+      if (/Minka/.test(q.k)) { for (let i = 0; i < 4; i++) tree(b, M, -7.6 + i * 1.5, 3.4, 1.1 + r() * 0.4, r, 'shrub'); if (r() < 0.6) b.inst('OY_Wall', M.clone().multiply(TT(3, -0.1, 4.6))); if (r() < 0.6) tree(b, M, -7.5, 1.5, 4 + r() * 2, r, 'cherry'); if (r() < 0.5) carStatic(b, M.clone().multiply(TT(5, 0.02, 2.6)), pick(r, CARCOL), true); }
+      if (/Cafe|Shop/.test(q.k)) for (let i = 0; i < 3; i++) person(b, M.clone().multiply(TT(-4 + r() * 8, 0.03, 2.4 + r() * 2)).multiply(RY(r() * 6.3)), 0, 0, r); });
+    // 集落の小道：側溝・電柱・生垣
+    const la = Math.max(A, -9330), lz = Math.min(Z, -8590), yl = d => (s, l) => landY(s, l) + d; if (lz > la) { sheet(b, 'asphalt', la, lz, LANE - 2.1, LANE + 2.1, yl(0.10), '#deded8', 10, 0.15); for (const e of [-1, 1]) { const x = e > 0 ? LANE + 2.1 : LANE - 2.5; sheet(b, 'plain', la, lz, x, x + 0.4, yl(0.115), '#8b887e'); sheet(b, 'plain', la, lz, x + 0.12, x + 0.28, yl(0.125), '#4c4b45'); }
+      for (let s = Math.ceil(la / 34) * 34; s < lz; s += 34) { const M = onL(s, LANE + 3.1); b.cyl('plain', M, 0, 4.5, 0, 0.11, 0.17, 9.4, '#9a978d', 8); for (const y of [8.6, 7.7]) b.box('metal', M, 0, y, 0, 0.09, 0.09, 1.8, '#6d6f6d', { all: 1 }); if (s % 68 === 0) b.cyl('metal', M, 0.3, 6.9, 0, 0.22, 0.22, 0.7, '#8f9496', 10); if (s + 34 < lz) { const N = onL(s + 34, LANE + 3.1), v = m => [m.elements[12], m.elements[13], m.elements[14]], p = v(M), n = v(N); for (const o of [-0.8, 0.8]) for (let i = 0; i < 4; i++) { const f = t => { const q = sampleRoute(s); return [p[0] + (n[0] - p[0]) * t + q.nx * o, p[1] + (n[1] - p[1]) * t + 8.66 - 3 * t * (1 - t), p[2] + (n[2] - p[2]) * t + q.nz * o]; }, c = f(i / 4), e = f((i + 1) / 4); b.quad('plain', null, [c, e, [e[0], e[1] + 0.03, e[2]], [c[0], c[1] + 0.03, c[2]]], '#2c2d2e'); b.quad('plain', null, [e, c, [c[0], c[1] + 0.03, c[2]], [e[0], e[1] + 0.03, e[2]]], '#2c2d2e'); } } }
+      if (has('Hedge')) for (let s = Math.ceil(la / 6) * 6; s < lz; s += 6) for (const e of [-1, 1]) if (r() < 0.35) b.inst('Hedge', onL(s, LANE + e * 3.6, 0, 0.05)); }
+    // 姿川：小さな橋と並木
+    BRID.forEach(([s, w]) => { if (!inC(s)) return; const l0 = 14.7, l1 = 40.5, y = terrainY(s) + 0.10, M = on(s, (l0 + l1) / 2, 0, 0); M.elements[13] = y; b.box('plain', M, 0, -0.28, 0, w + 0.5, 0.52, l1 - l0, '#c4bfae', { all: 1 }); b.flat('asphalt', M, 0, 0.0, 0, w - 0.3, l1 - l0, '#e2e2dc'); for (const e of [-1, 1]) { b.box('plain', M, e * (w / 2 + 0.12), 0.42, 0, 0.26, 0.95, l1 - l0 - 4, '#cfc9b6', { all: 1 }); for (const z of [-1, 1]) b.box('plain', M, e * (w / 2 + 0.12), 0.62, z * (l1 - l0 - 4) / 2, 0.44, 1.35, 0.44, '#bdb7a3', { all: 1 }); } if (w < 5) { const c = (s0, l) => landY(s0, l) + 0.12; sheet(b, 'pave', s - 1.6, s + 1.6, 40, 45, c, '#d9d6c6', 5, 0.3); sheet(b, 'pave', s - 1.6, s + 1.6, 45, 65, c, '#d9d6c6', 5, 0.3); sheet(b, 'pave', s - 1.6, s + 1.6, 65, LANE - 2, c, '#d9d6c6', 5, 0.3); } });
+    for (let s = Math.ceil(A / 13) * 13; s < Z; s += 13) { const l = 35.5 + r() * 2.5; if (s < -9235 || BRID.some(q => Math.abs(q[0] - s) < 7) || CB.slice(3).some(q => { const p = sampleRoute(s, l); return Math.max(...q.out(p.x, p.z)) < 1; }) || ROCKS.some(q => { const p = sampleRoute(s, l); return Math.hypot(q.x - p.x, q.z - p.z) < q.rad * q.sc; })) continue; tree(b, onL(s, l), 0, 0, 4.6 + r() * 2.4, r, r() < 0.7 ? 'cherry' : 'zelkova'); }
+    // 観光駐車場（平和観音の川向かい）
+    if (inC(-9040)) { const M = on(-9040, 63, 0, 0.05); b.flat('asphalt', M, 0, 0, 0, 50, 44, '#dcdcda'); for (const e of [-1, 1]) { b.box('kerb', M, e * 25.1, 0.08, 0, 0.25, 0.2, 44, '#cfcbbd'); b.box('kerb', M, e * 14.6, 0.08, -22.1, 21, 0.2, 0.25, '#cfcbbd'); }
+      for (let i = -8; i <= 8; i++) for (const z of [-2.5, 17]) { b.flat('paint', M, i * 2.7, 0.02, z, 0.11, 5, WHITE); if (i < 8 && r() < 0.68) carStatic(b, M.clone().multiply(RY(Math.PI / 2).setPosition(i * 2.7 + 1.35, 0.01, z)), pick(r, CARCOL), true); }
+      for (let i = 0; i < 6; i++) { b.flat('paint', M, 6 + i * 3.6, 0.02, 8, 0.13, 0.1, WHITE); } for (let i = 0; i < 5; i++) { const x = -21 + i * 4.2; b.flat('paint', M, x, 0.02, -15, 0.13, 11.5, YEL); if (i < 3) busAt(b, M.clone().multiply(RY(Math.PI / 2).setPosition(x + 2.1, 0.01, -15)), ['#e9e4d6', '#1f7a4a', '#c23a2c'][i]); }
+      for (const x of [-24, 24]) for (const z of [-18, 0, 18]) tree(b, M, x + Math.sign(x) * 2.2, z, 5 + r() * 1.5, r, 'zelkova'); if (has('SW_Light')) for (const x of [-10, 12]) lamp(b, M.clone().multiply(TT(x, 0, 7.5))); if (has('EG_Bench')) for (const x of [4, 8]) b.inst('EG_Bench', M.clone().multiply(TT(x, 0, -19.5)));
+      const g = new T.Group(); g.userData.own = grp.userData.own; g.applyMatrix4(M); grp.add(g); bigSign(g, 'P 大谷観音 観光駐車場', 4.6, 0.8, 8.5, 2.5, -21.6, Math.PI, '#1c56a8', '#fff'); for (const x of [6.6, 10.4]) b.cyl('metal', M, x, 1.45, -21.55, 0.05, 0.05, 2.9, '#6d6f6d', 8); }
+    // 石材のヤード
+    if (inC(-8790)) { const M = on(-8790, -58, 0, 0.0); b.box('plain', M, 0, -0.42, 0, 50, 1.0, 36, '#b3ada0', { top: '#c3bcab' }); const N = M.clone().multiply(TT(0, 0.09, 0)); b.inst('OY_Factory', N.clone().multiply(TT(-9, 0, -3))); for (const [x, z, a] of [[11, -11, 0], [19, -11, 0.1], [11, -4, 0.05], [19, -3, 1.57], [12, 5, 0], [-18, 9, 0.2], [-8, 11, 0]]) b.inst('OY_Blocks', N.clone().multiply(TT(x, 0, z)).multiply(RY(a))); b.inst('OY_Rubble', N.clone().multiply(TT(21, 0, 8))); sheet(b, 'pave', -8794, -8788, -40, -20, (s, l) => landY(s, l) + 0.10, '#c9c2b2', 5, 0.3); }
+    // 田畑：地面の折れ線と同じ帯の中に区画を取り、色・畝・あぜ道を変える
+    const F = [], HX = ['#e3dc94', '#b7cf7c', '#8f7a58', '#cfd98e', '#a3bf6a', '#d9c98a', '#9c8762']; for (const k of [-1, 1]) for (const [l0, l1] of [[46, 64], [66, 82], [92, 124], [127, 169], [172, 228], [233, 288], [292, 350]]) for (let s = Math.ceil(A / 40) * 40; s < Z - 38; s += 40) { const c = s + 20, m = k * (l0 + l1) / 2, h = r(); if (h > (Math.abs(m) > 230 ? 0.38 : 0.62)) continue; const e = Math.abs(landY(s, m) - landY(s + 39, m)) + Math.abs(landY(c, k * l0) - landY(c, k * l1)); if (e > 5.5 || ![[c, m], [s + 3, k * l0], [s + 36, k * l0], [s + 3, k * l1], [s + 36, k * l1]].every(q => free(q[0], q[1], 2.5))) continue; const a = k > 0 ? l0 : -l1, d = k > 0 ? l1 : -l0; F.push([s, s + 40, a, d]);
+      sheet(b, 'plain', s + 0.3, s + 39.7, a, d, yl(0.05), '#a9a56c'); sheet(b, 'grass', s + 1.5, s + 38.5, a + 1.2, d - 1.2, yl(0.09), HX[(h * 97 | 0) % 7]); const w = d - a - 3, n = Math.min(low ? 5 : 11, w / 1.7 | 0); for (let i = 0; i < n; i++) { const x = a + 1.8 + (i + 0.5) * w / n; sheet(b, 'plain', s + 2.2, s + 37.8, x - 0.28, x + 0.28, yl(0.13), ['#7d8f46', '#5f7f38', '#6e5a40', '#93a552'][(h * 53 | 0) % 4]); }
+      if (e < 0.9 && Math.abs(m) < 150) for (const x of [10, 30]) crop(b, onL(s + x, m, 0, 0.12, 0.8), (h * 7.3) % 0.9, true, r); }
+    // 外周：杉林と広葉樹林。場所ごとに樹種・高さ・色を変え、谷あいに見せる
+    const n = low ? 90 : 270, cx = ['#8fa98c', '#7d9a7c', '#a3b98f', '#6f8d74', '#b0bd8a']; b.woods = true; for (let i = 0; i < n; i++) { const k = r() < 0.5 ? -1 : 1, l = k * (44 + 330 * Math.pow(r(), 0.72)), s = A + r() * (Z - A), a = Math.abs(l), q = Math.abs(Math.sin(Math.floor(s / 62) * 7.1 + Math.floor(a / 48) * 3.3 + k) * 83.1) % 1; if ((a < 110 && r() < 0.25) || !free(s, l, 2.6, F)) continue; if (q < 0.80) { for (let j = 0; j < 3; j++) { const e = j ? s + (r() - 0.5) * 13 : s, f = j ? l + (r() - 0.5) * 13 : l; if (j && !free(e, f, 2.6, F)) continue; const h = 0.75 + q * 0.5 + r() * 0.45, M = onL(e, f, r() * 6.3, -0.1); b.inst(r() < 0.5 ? 'OY_Cedar_A' : 'OY_Cedar_B', M.multiply(SC(h, h * (0.95 + r() * 0.3), h)), cx[(q * 40 + r() * 2 | 0) % 5]); } } else tree(b, onL(s, l), 0, 0, 5 + r() * 6 + a / 90, r, r() < 0.3 ? 'zelkova' : 'broad'); }
+    ['Wood_A', 'Wood_B', 'Wood_C'].forEach(k => { const L = b.I && b.I[k]; if (L) L.forEach(e => { e.done = 1; }); }); b.woods = false;
+  }
+
+  // --- 宇都宮駅東口：東西連絡スロープの両脇の複合ビル・住宅棟・街路。x, z は世界座標 ---
+  function eastGate(b, grp, r) {
+    if (!has('EG_Glass')) return; const I = TT(0, 0, 0), Q = Math.PI / 2, F = (m, x0, x1, z0, z1, y, hex, uv = 0.25) => b.flat(m, I, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, z1 - z0, hex, uv);
+    F('pave', -52, 56, -192, -60.2, -0.035, '#ddd8cd'); F('pave', 56, 84, -190, -60.2, -0.04, '#cfd3c4'); F('pave', 14.8, 16.1, -186, -30, -0.012, '#b5674e', 0.3); // 赤茶は自転車レーン
+    roads(b, [[[[11.1, -26], [11.1, -186]], 7, 0.0, 1], [[[53, -156], [-50, -156]], 8.4, 0.004, 1], [[[11.1, -26], [48, -25], [84, -20.5]], 6.6, 0.003, 1], [[[11.1, -111], [50, -111]], 6.4, 0.003, 1], [[[-11.2, -156], [-11.2, -79], [-12.6, -75], [-16, -73.5], [-52, -73.5]], 5.6, 0.002, 1], [[[11.1, -186], [21, -190.5]], 6.2, 0.002]]);
+    for (const x of [15.4]) for (let z = -178; z < -34; z += 14) b.flat('paint', I, x, 0.0, z, 0.5, 1.7, WHITE); // 自転車レーンの矢羽根
+    // 複合ビル [x0, x1, z0, z1, 高さ, 種類, 低層部]
+    const tower = ([x0, x1, z0, z1, h, st, pod]) => { const box = (a, c, e, f, H, m) => (b.lb || b).box(m, I, (a + c) / 2, H / 2, (e + f) / 2, c - a, H, f - e, '#fff', { uvs: 1 / 13, top: '#9b9a95' }), kt = (a, c, e, f, H, k, sh) => { if (b.hb) kitTower(b.hb, rel([[a, e], [c, e], [c, f], [a, f]]), H, k, r, sh); }; kt(x0, x1, z0, z1, h, st, false); box(x0, x1, z0, z1, h, st); if (!pod) return; kt(x0 - 1.5, x1 + 1.5, z0 - 1.5, z1 + 1.5, 12, 'glass', false); box(x0 - 1.5, x1 + 1.5, z0 - 1.5, z1 + 1.5, 12, 'glass'); b.box('plain', I, (x0 + x1) / 2, 5.05, (z0 + z1) / 2, x1 - x0 + 5.2, 0.22, z1 - z0 + 5.2, '#ece9e1', { all: 1 }); b.box('plain', I, (x0 + x1) / 2, 12.2, (z0 + z1) / 2, x1 - x0 + 4.2, 0.4, z1 - z0 + 4.2, '#d9d5ca', { all: 1 }); };
+    const EB2 = [[21.8, 43, -147, -119, 44.4, 'office', 1], [21.8, 43, -184, -165, 66, 'hotel', 1], [21.8, 42, -103, -80, 37.2, 'glass', 1], [21.8, 42, -76, -53.5, 51.6, 'office', 1], [21.8, 40, -50, -34.5, 30, 'hotel', 1]], WB = [[-46, -19.6, -148, -120, 58.8, 'office', 1], [-46, -19.6, -104, -80, 37.2, 'hotel', 1], [-46, -24, -183, -166, 30, 'glass', 1]], AP = [[59, 73, -183, -167, 73.2, 'apart'], [62, 78, -150, -136, 87.6, 'apart'], [59, 73, -130, -117, 58.8, 'apart'], [64, 79, -106, -92, 69.6, 'apart'], [59, 73, -84, -69, 80.4, 'apart']];
+    [...EB2, ...WB, ...AP].forEach(tower);
+    // 1階の路面店と袖看板
+    const SH = ['EG_Shop_Cafe', 'EG_Shop_Mart', 'EG_Shop_Dining', 'EG_Shop_Bakery']; let n = 0; const front = (x, z0, z1, e) => { const c = Math.floor((z1 - z0 - 1) / 6.3); for (let i = 0; i < c; i++) { const z = (z0 + z1) / 2 + (i - (c - 1) / 2) * 6.3, M = TT(x + e * 0.12, 0, z).multiply(RY(e * Q)); b.inst(SH[n % 4], M); if (i % 2 === 0) b.inst('EG_Blade_' + n % 4, TT(x + e * 0.05, 0.4, z + 3.1).multiply(RY(e * Q))); n++; } };
+    for (const [x0, , z0, z1] of EB2) front(x0 - 1.5, z0 - 1.2, z1 + 1.2, -1); for (const [, x1, z0, z1] of WB.slice(0, 2)) front(x1 + 1.5, z0 - 1.2, z1 + 1.2, 1);
+    // 2階どうしを結ぶ歩行者デッキ
+    for (const [z, k] of [[-156, 15.2 / 18], [-111, 13.2 / 18]]) { const M = TT(26, 6, z).multiply(RY(Q)); b.inst('EG_Bridge', M.clone().multiply(SC(k, 1, 1))); for (let i = 0; i < 4; i++) person(b, M.clone().multiply(TT((r() - 0.5) * 11, 0.02, (r() - 0.5) * 2.4)).multiply(RY(r() < 0.5 ? Q : -Q)), 0, 0, r); }
+    // 横断歩道・信号
+    const zeb = (x, z, w, along) => { for (let i = 0; i < w / 0.9; i++) { const d = -w / 2 + 0.45 + i * 0.9; if (along) b.flat('paint', I, x + d, 0.03, z, 0.45, 3.2, WHITE); else b.flat('paint', I, x, 0.03, z + d, 3.2, 0.45, WHITE); } }; for (const z of [-149.2, -162.8, -130, -104.8, -33]) zeb(11.1, z, 6.6, true); zeb(17.8, -156, 8, false); zeb(5.9, -156, 8, false); zeb(-6.4, -156, 8, false); zeb(-11.2, -149.2, 5.2, true); zeb(-11.2, -130, 5.2, true); zeb(18, -111, 6, false);
+    if (has('SigCross')) for (const [x, z, a, on1] of [[7.1, -164.8, Q, 1], [15.1, -147.4, -Q, 1], [16.6, -161, Math.PI, 0], [5.4, -151, 0, 0], [7.1, -128, Q, 1]]) { const M = TT(x, 0, z).multiply(RY(a)); b.inst('SigCross', M); [2.054, 2.60, 3.146].forEach((q, i) => { const lit = on1 ? i === 0 || i === 2 && false : i === 2; b.cyl('gloss', M, -0.165, 5.30, q, 0.14, 0.14, 0.02, lit ? (on1 ? '#35e0a0' : '#ff3a2a') : '#1d2422', 14, [0, 0, Q]); }); }
+    // バスとタクシーの乗降ベイ、道を行く車
+    if (has('SW_Bus')) { const M = TT(17.6, 0, -92).multiply(RY(-Q)); b.inst('SW_Bus', M); for (let j = 0; j < 4; j++) person(b, M.clone().multiply(TT(-4 + r() * 8, 0.16, r() * 0.7)), 0, 0, r); busAt(b, TT(13.0, 0.01, -90).multiply(RY(-Q)), '#1f7a4a'); for (const [x, w, d] of [[14.5, 0.12, 15], [11.6, 0.12, 15]]) b.flat('paint', I, x, 0.026, -90, w, d, YEL); }
+    for (let i = 0; i < 4; i++) carStatic(b, TT(8.9, 0.01, -58 - i * 6).multiply(RY(Q)), i % 2 ? '#15171b' : '#f3c400', false); for (const [x, z, a] of [[9.2, -120, Q], [9.2, -139, Q], [12.9, -66, -Q], [12.9, -171, -Q], [-9.8, -112, -Q], [-12.6, -92, Q], [30, -154, Math.PI], [-24, -158, 0], [38, -109.4, Math.PI], [40, -26.6, 0]]) carStatic(b, TT(x, 0.012, z).multiply(RY(a)), pick(r, CARCOL), false);
+    // 街路樹・街灯・ベンチ
+    for (let z = -180, i = 0; z < -34; z += 9.5, i++) { if (Math.abs(z + 156) < 9 || Math.abs(z + 111) < 6 || Math.abs(z + 92) < 6.5) continue; if (i % 3 === 1) lamp(b, TT(16.9, -0.03, z).multiply(RY(-Q))); else { tree(b, TT(17.0, -0.03, z), 0, 0, 5.2 + r() * 1.2, r, 'zelkova'); b.box('plain', TT(17, 0, z), 0, 0.03, 0, 1.2, 0.1, 1.2, '#6b6257'); } if (Math.abs(z + 130) > 4) tree(b, TT(6.2, -0.03, z + 3), 0, 0, 1.2 + r() * 0.3, r, 'shrub'); }
+    for (let z = -148, i = 0; z < -80; z += 11, i++) { if (Math.abs(z + 130) < 4) continue; if (i % 2) lamp(b, TT(-15.6, -0.03, z).multiply(RY(Q))); else tree(b, TT(-15.8, -0.03, z), 0, 0, 5 + r(), r, 'zelkova'); }
+    for (const [x, z, h] of [[53, -176, 6], [54, -142, 7], [53, -124, 6], [55, -98, 6.4], [54, -78, 7], [82, -160, 6], [82, -112, 6], [81, -76, 6], [-49, -112, 6], [-34, -112, 6], [-24, -112, 5.6]]) tree(b, TT(x, -0.04, z), 0, 0, h, r, 'zelkova'); if (has('Hedge')) for (const [x0, x1, z0, z1] of AP) for (let x = x0 + 2; x < x1; x += 4) for (const z of [z0 - 2.4, z1 + 2.4]) b.inst('Hedge', TT(x, -0.04, z));
+    // 高架下の東西連絡と小広場：舗装・ベンチ・駐輪場・足元灯
+    F('pave', -4.1, 4.1, -151.6, -122, 0.0, '#e9dcc6', 0.5); F('pave', -17.6, 5, -134, -126, 0.006, '#d9b78e', 0.4); F('pave', -20, 4, -186, -162, 0.0, '#e9dcc6', 0.4);
+    for (const z of [-124, -128, -132, -138, -142, -147]) for (const e of [-1, 1]) b.inst('EG_Bollard', TT(e * 3.7, 0, z)); for (const [x, z, a] of [[0, -127, Q], [0, -133, Q], [-2.4, -138, 0], [2.4, -138, 0], [-12, -166, 0], [-8, -166, 0], [-17, -175, Q], [-8, -182, 0]]) b.inst('EG_Bench', TT(x, 0, z).multiply(RY(a)));
+    for (const z of [-147.4, -141.4]) b.inst('EG_Rack', TT(-6.7, -0.02, z).multiply(RY(Q))); for (const [x, z] of [[-6.6, -149.2], [-6.6, -147.2], [-6.6, -145], [-6.6, -142.8], [-6.6, -140.4], [19, -118.6], [19, -79]]) b.inst('EG_Bikes', TT(x, 0, z).multiply(RY(Q)));
+    for (const [x, z] of [[-18, -166], [-14, -183], [-5, -164]]) { b.cyl('plain', I, x, 0.2, z, 1.5, 1.6, 0.45, '#cbc6b8', 20); tree(b, TT(x, 0.35, z), 0, 0, 4.6 + r(), r, 'cherry'); } for (const z of [-168, -174, -180]) for (const x of [-19.4, -4.4]) b.inst('EG_Bollard', TT(x, 0, z));
+    for (let i = 0; i < 44; i++) { const k = i % 4, p = k === 0 ? [18 + r() * 1.6, -182 + r() * 148] : k === 1 ? [-16.6 + r() * 1.6, -148 + r() * 66] : k === 2 ? [(r() - 0.5) * 6, -150 + r() * 27] : [-19 + r() * 13, -184 + r() * 20]; if (Math.abs(p[1] + 156) < 5.5 || (k === 0 && Math.abs(p[1] + 92) < 6)) continue; person(b, TT(p[0], -0.02, p[1]).multiply(RY(r() * 6.3)), 0, 0, r); }
   }
 
   // --- 18 大谷資料館：1面2線の島式ホームと車止め ---
@@ -285,12 +386,13 @@ window.LRT_WEST = ctx => {
     } b.woods = false;
   }
   // 名所の敷地の中へ入りこむ道路は、手前で切る
-  const cut = ([a, i]) => { const P = fine(unpack(a, 2), 6), o = []; let c = null; for (const p of P) { if (CB.slice(3).some(q => Math.max(...q.out(p[0] + RO[0], p[1] + RO[1])) < 1)) { c = null; continue; } if (!c) o.push(c = [a[0], a[1]]); c.push(p[0] * 10, p[1] * 10); } return o.filter(q => q.length > 5).map(q => [q, i]); };
+  const cutE = ([a, i]) => { const o = []; let c = null; for (const p of fine(unpack(a, 2), 4)) { if (inE(p[0], p[1])) { c = null; continue; } if (!c) o.push(c = [a[0], a[1]]); c.push(p[0] * 10, p[1] * 10); } return EGR.length ? o.filter(q => q.length > 5).map(q => [q, i]) : [[a, i]]; };
+  const cut = ([a, i]) => { const P = fine(unpack(a, 2), 6), o = []; let c = null; for (const p of P) { if (inE(p[0] + RO[0], p[1] + RO[1]) || CB.slice(3).some(q => Math.max(...q.out(p[0] + RO[0], p[1] + RO[1])) < 1)) { c = null; continue; } if (!c) o.push(c = [a[0], a[1]]); c.push(p[0] * 10, p[1] * 10); } return o.filter(q => q.length > 5).map(q => [q, i]); };
   // 2階コンコースの中は、天井の電球色の照り返しで明るく見せる
   if (has('JR_Hall')) KIND.JR_Hall = KIND.JR_Hall.map(p => { const o = p.m; if (!o.isMeshStandardMaterial || o.transparent || !o.vertexColors) return p; const m = o.clone(), f = o.onBeforeCompile; m.onBeforeCompile = (sh, g) => { f.call(o, sh, g); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHL;').replace(/\}\s*$/, 'vHL = position; }'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHL;').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float hi = smoothstep(15.0, 13.0, abs(vHL.z)) * smoothstep(7.0, 7.9, vHL.y) * smoothstep(14.6, 13.9, vHL.y) * smoothstep(-28.5, -22.0, vHL.x) * smoothstep(33.0, 26.0, vHL.x); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.50, 0.36) * hi; }'); }; m.customProgramCacheKey = () => 'jrhall' + (o.uuid || ''); return { ...p, m }; });
 
   return {
-    cut, lift, flat, gone, hit, trim, mine, near, extra: () => EB.filter(mine), side, isle: isleStation, ground,
+    cut, cutE, lift, flat, gone, hit, trim, mine, near, extra: () => EB.filter(mine), side, isle: isleStation, ground,
     // 道路の上を走らない区間：高架と景観区間
     open(b, grp, r, A, Z) { if (Z > -840) viaduct(b, grp, r, A, Z); else if (A < SCEN) scenic(b, grp, r, A, Math.min(Z, SCEN)); },
     chunk(b, grp, r0, ci, A, Z) {
@@ -298,7 +400,8 @@ window.LRT_WEST = ctx => {
       // 交差する道：車が走る経路に合わせて路面を敷く
       crossings.forEach(c => { if (c < 0 && inC(c)) for (const e of [-1, 1]) { const P = fine(side(c, e).map(p => [p[0] - RO[0], p[2] - RO[1]]), 6), y = p => hAt(p[0] + RO[0], p[1] + RO[1], c); strip(b, 'asphalt', P, 0, 6.6, p => y(p) - 0.035, '#e8e8e6'); for (const k of [-1, 1]) strip(b, 'paint', P, k * 3.0, 0.12, p => y(p) - 0.015, WHITE); } });
       if (Z <= -600 && A > -8380) infill(b, r, A, Z);
-      if (Z < -8380) { rocks(b, r, inC); forest(b, r, A, Z); }
+      if (Z < -8380) { rocks(b, r, inC); forest(b, r, A, Z); if (has('OY_Minka') && A < SCEN) { ridges(b, r, inC); oyaTown(b, grp, r, A, Math.min(Z, SCEN), inC); } }
+      if (ci === -1) eastGate(b, grp, r);
     }
   };
 };

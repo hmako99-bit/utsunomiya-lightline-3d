@@ -98,9 +98,10 @@ for m in hot:
 def bake(key, kind, setup):
     im = bpy.data.images.new(key, SIZE, SIZE, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'; im.generated_color = (1, 1, 1, 1) if kind != 'NORMAL' else (.5, .5, 1, 1); target(im)
     for m, i in info.items(): setup(i)
-    bpy.ops.object.select_all(action='DESELECT')
-    for q in paint_objs: q.select_set(True)
-    bpy.context.view_layer.objects.active = paint_objs[0]; bpy.ops.object.bake(type=kind, use_clear=True, margin=0)
+    im.pixels.foreach_set(np.zeros(SIZE * SIZE * 4, np.float32)); im.update()                # 塗られていない所は 0（mask の判定に使う）
+    for q in paint_objs:                             # 車端と中間車は同じ原点に重なっている。もう一方を隠して 1 台ずつ焼かないと、互いの車体に埋もれた面の遮蔽が真っ黒になる
+        for k in paint_objs: k.hide_render = k != q; k.select_set(k == q)
+        bpy.context.view_layer.objects.active = q; bpy.ops.object.bake(type=kind, use_clear=False, margin=0)
     a = np.empty(SIZE * SIZE * 4, np.float32); im.pixels.foreach_get(a); out[key] = a.reshape(SIZE, SIZE, 4)[..., :3]; print('@@ baked %.0fs' % (time.time() - T0), key, out[key].reshape(-1, 3).mean(0).round(3), out[key].reshape(-1, 3).min(0).round(3)); bpy.data.images.remove(im)
 def emit(sock):
     def f(i): i['nt'].links.new(i[sock], i['em'].inputs['Color']); i['nt'].links.new(i['em'].outputs[0], i['mo'].inputs['Surface'])
@@ -113,7 +114,7 @@ bake('col', 'EMIT', nodirt)
 def nrm(i): i['nt'].links.new(i['cn'], i['b'].inputs['Normal']); i['nt'].links.new(i['b'].outputs[0], i['mo'].inputs['Surface'])
 bake('nor', 'NORMAL', nrm)
 if sc.world: sc.world.light_settings.distance = .45
-sc.cycles.samples = 32; bake('ao', 'AO', lambda i: None)
+sc.cycles.samples = 64; bake('ao', 'AO', lambda i: None)
 mask = (out['rough'][..., 0] > .01).astype(np.float32)[..., None]
 def fill(a):                                         # 展開図のすき間を周りの色で埋め、縮小表示で黒がにじまないようにする
     L = [(a * mask, mask)]

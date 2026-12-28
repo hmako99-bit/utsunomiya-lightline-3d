@@ -676,7 +676,7 @@ vec3 roomAt(vec2 uv){ vec3 V = cameraPosition - vWP, N = normalize(vWN), Tn = no
   const cabinLightMat = new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0d4, emissiveIntensity: 1.3 });
   // 塗装：下地にごく細かい粒（近くでだけ見える）、その上に平らで硬い透明層
   const flake = (m, k, key) => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFl = position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFl; vec3 flH(vec3 p){ p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yzz) * p.zyx); }').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ float fw = max(length(dFdx(vFl)), length(dFdy(vFl))); normal = normalize(normal + (flH(floor(vFl * 520.0) + 50.0) - 0.5) * ${k} * (1.0 - smoothstep(0.0007, 0.0030, fw))); normal = normalize(normal + (sin(vFl.yxz * vec3(2.1, 1.3, 1.7) + vFl.x * 1.1)) * 0.0035); }`); }; m.customProgramCacheKey = () => key; return m; };
-  const mkPaint = hex => flake(new T.MeshPhysicalMaterial({ color: col(hex), vertexColors: true, metalness: 0.04, roughness: 0.40, clearcoat: 1, clearcoatRoughness: 0.045, envMapIntensity: 0.4 }), '0.16', 'flakeP');
+  const mkPaint = hex => flake(new T.MeshPhysicalMaterial({ color: col(hex), vertexColors: true, metalness: 0, roughness: 0.40, clearcoat: 1, clearcoatRoughness: 0.045, envMapIntensity: 0.4 }), '0.16', 'flakeP');
   const germanPaintMat = mkPaint('#f8b800'), oppPaintMat = mkPaint('#f8b800');
   MAT.paintHero = germanPaintMat; MAT.paintOpp = oppPaintMat;
   MAT.gloss = new T.MeshPhysicalMaterial({ ...V, metalness: 0, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.5 });
@@ -840,6 +840,26 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   diffuseColor.rgb *= 1.0 + cut * (0.075 * ln * nr - 0.42 * md * smoothstep(0.075, 0.02, sm) - 0.22 * md * smoothstep(0.06, 0.015, vs)); rkBump = fn * 0.10 + (kF(q * 0.55) * 0.55 - ms * 0.05) * (1.0 - 0.75 * cut) + cut * ln * 0.012 * nr; }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition); vec3 rA = cross(dy, normal), rB = cross(normal, dx); float dt = dot(dx, rA); vec3 gr = sign(dt) * (dFdx(rkBump) * rA + dFdy(rkBump) * rB); normal = normalize(abs(dt) * normal + gr * 0.9 * (1.0 - smoothstep(40.0, 140.0, length(vViewPosition)))); }');
   };
+  // 岩肌の画像（色／法線＋青に粗さ、3.2m 角で継ぎ目なし）があれば、面の向きで切り替えずに三方向から混ぜて貼る
+  const ROCK3 = (() => { for (const k in GLB.oya_scenery || {}) for (const p of GLB.oya_scenery[k].prims) if (p.m === 'LRT_Rock' && p.src && p.src.map && p.src.normalMap) return p.src; return null; })();
+  if (ROCK3) { for (const t of [ROCK3.map, ROCK3.normalMap]) { t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true; } IM.rock.roughness = 1; IM.rock.envMapIntensity = 0.95;
+    const base = IM.rock.onBeforeCompile; IM.rock.onBeforeCompile = sh => { const f0 = sh.fragmentShader; base(sh); sh.uniforms.rkC = { value: ROCK3.map }; sh.uniforms.rkN = { value: ROCK3.normalMap }; const lin = ROCK3.map.encoding === T.sRGBEncoding ? 'sRGBToLinear' : '';
+      sh.fragmentShader = f0.replace('#include <common>', `#include <common>
+varying vec3 vRW, vRN; varying float vCut; uniform sampler2D rkC, rkN; vec3 rkD; float rkR;
+float kH(vec2 p){ p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float kN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(kH(i), kH(i + vec2(1., 0.)), f.x), mix(kH(i + vec2(0., 1.)), kH(i + vec2(1., 1.)), f.x), f.y); }
+float kF(vec2 p){ return kN(p) * 0.6 + kN(p * 2.3 + 7.0) * 0.4; }
+vec3 rkT(vec3 p, vec3 w){ return (texture2D(rkC, p.zy) * w.x + texture2D(rkC, p.xz) * w.y + texture2D(rkC, p.xy) * w.z).rgb; }`).replace('#include <map_fragment>', `
+{ vec3 N0 = normalize(vRN), w = pow(abs(N0), vec3(5.0)); w /= w.x + w.y + w.z; vec3 p = vRW / 3.2; float cut = step(0.9, vCut), side = 1.0 - w.y, d = length(cameraPosition - vRW), md = 1.0 - smoothstep(90.0, 320.0, d), hz = w.z / max(w.x + w.z, 0.001);
+  vec3 c1 = 2.0 * ${lin}(vec4(rkT(p, w), 1.0)).rgb, c2 = 2.0 * ${lin}(vec4(rkT(p.yzx * 0.23 + 0.37, w.yzx), 1.0)).rgb; diffuseColor.rgb *= mix(vec3(1.0), c1, 0.45 + 0.55 * md) * (0.35 + 0.65 * c2);
+  float big = kF(vRW.xz * 0.05 + vRW.y * 0.07); diffuseColor.rgb *= mix(vec3(1.06, 1.02, 0.92), vec3(1.30, 1.25, 1.12), big);
+  float st = mix(kF(vec2(vRW.z * 0.8, vRW.y * 0.05)), kF(vec2(vRW.x * 0.8, vRW.y * 0.05)), hz); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.46, 0.45, 0.37), 0.42 * smoothstep(0.52, 0.80, st) * side);
+  float cx = mix(vRW.z, vRW.x, hz), cv = kN(vec2(cx * 1.1, vRW.y * 0.35)), ln = sin(cx * 17.0 + 3.0 * cv + vRW.y * 0.6), nr = 1.0 - smoothstep(18.0, 75.0, d), sm = abs(fract(vRW.y / 2.4 + 0.5) - 0.5) * 2.4;
+  diffuseColor.rgb *= 1.0 + cut * side * (0.05 * ln * nr - 0.17 * md * smoothstep(0.09, 0.02, sm) * smoothstep(0.25, 0.6, cv));
+  vec3 a = texture2D(rkN, p.zy).xyz, b = texture2D(rkN, p.xz).xyz, c = texture2D(rkN, p.xy).xyz; rkR = a.z * w.x + b.z * w.y + c.z * w.z; a.xy = (a.xy * 2.0 - 1.0) * vec2(1.0, -1.0); b.xy = (b.xy * 2.0 - 1.0) * vec2(1.0, -1.0); c.xy = (c.xy * 2.0 - 1.0) * vec2(1.0, -1.0);
+  rkD = vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z; rkD += cut * side * nr * 0.16 * cos(cx * 17.0 + 3.0 * cv + vRW.y * 0.6) * vec3(1.0 - hz, 0.0, hz).zyx; rkD *= 1.25 * (1.0 - 0.7 * smoothstep(30.0, 160.0, d)); }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * clamp(rkR, 0.55, 1.0);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * rkD);'); }; IM.rock.customProgramCacheKey = () => 'rock3'; }
   const GNAME = { LRT_Net: 'net', LRT_Bars: 'bars', LRT_Plain: 'plain', LRT_Metal: 'metal', LRT_Gloss: 'gloss', LRT_Lamp: 'lamp', LRT_Pane: 'glassPane', LRT_Leaf: 'leaf', LRT_Head: 'head', LRT_Tail: 'tail', LRT_CarPaint: 'carpaint', LRT_Folk: 'folk' };
   const NOCAST3 = new Set(['LRT_Net', 'LRT_Bars', 'LRT_Decal', 'LRT_Cam', 'LRT_Pane', 'LRT_Glass', 'LRT_Lamp', 'LRT_Light', 'LRT_Head', 'LRT_Tail', 'LRT_Info', 'LRT_Meter', 'LRT_Dest']);
   const KIND = {}; // 部品名 → [{形状, 素材, 色を個別に付けるか}]
@@ -847,6 +867,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   for (const f of ['catenary_pole', 'signals', 'passenger', 'bridge_parts', 'streetscape']) for (const k in GLB[f]) if (!/^(Walk|Sit|Strap)_/.test(k)) regKind(k, GLB[f][k], f === 'streetscape' ? { LRT_Plain: IM.low, LRT_Metal: IM.lowMetal, LRT_Leaf: IM.lowLeaf } : {});
   const HERO3 = !!GLB.buildings_hero, LM3 = !!GLB.landmarks;
   if (GLB.yoto) for (const k in GLB.yoto) if (!GLB.yoto[k].prims.some(p => p.m === 'LRT_HWall')) regKind(k, GLB.yoto[k]);
+  if (GLB.oya_scenery) for (const k of ['OY_Cedar_A', 'OY_Cedar_B']) if (GLB.oya_scenery[k]) regKind(k, GLB.oya_scenery[k], { LRT_Leaf: IM.wood }); // 杉は木と同じ葉の素材で描く
   const SOLO = { LRT_Net: 'net', LRT_Rock: 'rock', LRT_Light: 'glow', LRT_Pane: 'glassPane', LRT_Conc: 'conc' };
   // 打ち放しコンクリート：動画版の素材を 3.6m 角に焼いた画像（色・法線・粗さ）を、面の向きに合わせて貼る
   IM.conc = IM.plain; const CONC3 = GLB.jr_portal && GLB.jr_portal.JR_Portal && (GLB.jr_portal.JR_Portal.prims.find(p => p.m === 'LRT_Conc' && p.src) || {}).src;
@@ -866,7 +887,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { vec3 n = textureGrad(cqN, cqU, cqX, cqY).xyz * 2.0 - 1.0, q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 fl = 1.0 - 2.0 * mod(floor(cqU), 2.0); n.xy *= 1.3 * fl; float d = cqX.x * cqY.y - cqX.y * cqY.x; vec3 S = (q0 * cqY.y - q1 * cqX.y) * sign(d), U = (q1 * cqX.x - q0 * cqY.x) * sign(d); float l = max(dot(S, S), dot(U, U)); if (l > 0.0) normal = normalize((S * n.x + U * n.y) / sqrt(l) + normal * n.z); }`); }; m.customProgramCacheKey = () => 'conc'; }
   if (GLB.jr_portal) for (const k in GLB.jr_portal) regKind(k, GLB.jr_portal[k], { LRT_Conc: IM.conc, LRT_Lamp: IM.glow });
-  for (const f of ['buildings_hero', 'landmarks', 'yoto', 'jr_station_crossing', 'oya_scenery', 'west_town', 'west_center']) for (const k in GLB[f]) if (!KIND[k]) { // 素材ごとの形を1つにつなぎ、種類は uv.x に書く
+  for (const f of ['buildings_hero', 'landmarks', 'yoto', 'jr_station_crossing', 'oya_scenery', 'west_town', 'west_center', 'east_gate']) for (const k in GLB[f]) if (!KIND[k]) { // 素材ごとの形を1つにつなぎ、種類は uv.x に書く
     const X = GLB[f][k].prims.filter(p => SOLO[p.m]), P = GLB[f][k].prims.filter(p => !SOLO[p.m]), XK = X.map(p => ({ g: p.g, m: IM[SOLO[p.m]], cast: p.m === 'LRT_Rock', tint: false, leaf: false })); if (!P.length) { KIND[k] = XK; continue; } const T1 = { LRT_HGlass: 6, LRT_Lamp: 7, LRT_Letter: 8 }, nv = P.reduce((t, p) => t + p.g.attributes.position.count, 0), ni = P.reduce((t, p) => t + p.g.index.count, 0), o = { position: new Float32Array(nv * 3), normal: new Float32Array(nv * 3), color: new Float32Array(nv * 3), uv: new Float32Array(nv * 2) }, ix = new Uint32Array(ni), g = new T.BufferGeometry(); let v = 0, i = 0;
     for (const p of P) { const a = p.g.attributes, n = a.position.count; for (const q of ['position', 'normal', 'color', 'uv']) o[q].set(a[q].array, v * a[q].itemSize); if (p.m !== 'LRT_HWall') for (let j = 0; j < n; j++) o.uv[(v + j) * 2] = (T1[p.m] ?? 2) / 8; for (let j = 0; j < p.g.index.count; j++) ix[i + j] = p.g.index.array[j] + v; v += n; i += p.g.index.count; p.g.dispose(); }
     for (const q in o) g.setAttribute(q, new T.BufferAttribute(o[q], q === 'uv' ? 2 : 3)); g.setIndex(new T.BufferAttribute(ix, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); KIND[k] = [{ g, m: f === 'yoto' || /^LM_Kinder/.test(k) ? IM.bldgN : IM.bldg, cast: true, tint: true, leaf: false }, ...XK];
@@ -928,7 +949,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   // 車体の塗装：動画版の素材を焼いた画像（色のむら・継ぎ目／遮蔽・透明層の粗さ・汚れ／法線）を、黄色と黒の両方に重ねる
   const SKIN = TRAIN3 && (() => { for (const k in GLB.car_end) for (const p of GLB.car_end[k].prims) if (p.src && p.src.map && p.src.roughnessMap && p.src.normalMap) return p.src; return null; })();
   if (SKIN) { for (const t of [SKIN.map, SKIN.roughnessMap, SKIN.normalMap]) t.anisotropy = 4;
-    for (const [m, dirt] of [[germanPaintMat, '0.80'], [oppPaintMat, '0.80'], [TM.gloss, '0.55']]) { m.map = SKIN.map; m.roughnessMap = SKIN.roughnessMap; m.normalMap = SKIN.normalMap; m.normalScale.copy(SKIN.normalScale); m.clearcoatRoughness = 0.35;
+    for (const [m, dirt] of [[germanPaintMat, '0.42'], [oppPaintMat, '0.42'], [TM.gloss, '0.40']]) { m.map = SKIN.map; m.roughnessMap = SKIN.roughnessMap; m.normalMap = SKIN.normalMap; m.normalScale.copy(SKIN.normalScale); m.clearcoatRoughness = 0.35;
       chain(m, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec3 skO = texture2D(roughnessMap, vUv).rgb;')
         .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.060, 0.051, 0.042), skO.b * ${dirt});`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + 0.25 * skO.b;')
@@ -1402,6 +1423,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     else if (q < 0.7) vending(b, M, 0, 0, 0, r);
     else if (q < 0.8) { b.cyl('gloss', M, 0, 0.55, 0, 0.07, 0.09, 1.1, '#c8232b', 10); b.geo('gloss', M.clone().multiply(scaleM(0, 1.0, 0, 0.5, 0.6, 0.42)), boxG, '#c8232b'); }
     else if (q < 0.9) { b.cyl('metal', M, 0, 1.2, 0, 0.035, 0.035, 2.4, '#c5c9cc', 8); b.cyl('gloss', M, 0, 2.3, 0, 0.3, 0.3, 0.04, '#f2f3f3', 20, [Math.PI / 2, 0, 0]); b.box('gloss', M, 0, 1.5, 0, 0.42, 0.7, 0.05, '#e9ebeb', { all: 1 }); }
+    else if (KIND.EG_Bikes) b.inst('EG_Bikes', M);
     else for (let i = 0; i < 3; i++) { const Q = M.clone().multiply(new T.Matrix4().makeRotationY(1.35).setPosition(i * 0.6 - 0.6, 0, 0)); for (const x of [-0.52, 0.52]) b.cyl('plain', Q, x, 0.33, 0, 0.33, 0.33, 0.035, '#1a1b1d', 14, [Math.PI / 2, 0, 0]); b.box('metal', Q, 0, 0.62, 0, 0.8, 0.04, 0.04, ['#2f5f9a', '#b8bcc0', '#a33b32'][i], { all: 1 }); b.box('metal', Q, 0.45, 0.95, 0, 0.05, 0.05, 0.5, '#c5c9cc', { all: 1 }); b.box('plain', Q, -0.3, 0.88, 0, 0.24, 0.06, 0.14, '#1a1b1d', { all: 1 }); }
   }
 
@@ -1738,6 +1760,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     for (const e of [-1, 1]) for (const g of [-0.53, 0.53]) { const a = [-1.75 * e + g, 50], c = [1.75 * e + g, 70], w = 0.05; b.quad('rail', M, [[a[0] - w, 0.04, a[1]], [c[0] - w, 0.04, c[1]], [c[0] + w, 0.04, c[1]], [a[0] + w, 0.04, a[1]]], '#fff', undefined, true); }
     // 車止め
     if (!WD) for (const x of [-1.75, 1.75]) { b.box('plain', M, x, 0.55, -1.5, 2.2, 1.1, 0.5, '#c94a2f'); b.box('plain', M, x, 0.75, -1.22, 2.2, 0.25, 0.05, '#f4f4f4'); }
+    const EG = WD && KIND.EG_Glass; // 東西連絡スロープの両脇は js/west.js の eastGate が整える
     // ウツノミヤテラス：低層商業＋ホテル棟（14階）
     b.box('glass', M, 34, 9, 24, 44, 18, 78, '#ffffff', { uvs: 1 / 13 }); b.box('plain', M, 34, 4.7, 24, 47, 0.7, 81, '#f2f0ea'); b.box('plain', M, 34, 18.3, 24, 46, 0.8, 80, '#f2f0ea'); b.box('plain', M, 34, 9.4, 24, 45, 0.5, 79, '#e3dfd5');
     b.box('hotel', M, 38, 35, 20, 24, 34, 60, '#f1e7d6', { uvs: 1 / 13 }); b.box('plain', M, 38, 52.6, 20, 25, 1.2, 61, '#d9d2c4'); b.box('plain', M, 38, 54.6, 14, 14, 3.6, 24, '#cbc7be');
@@ -1749,7 +1772,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     // 宮みらいライトヒル：芝の段々テラスと大階段
     for (let i = 0; i < 5; i++) { const x = -20 - i * 7; b.box('plain', M, x - 14 + i * 3.5, 0.6 + i * 1.2, 24, 42 - i * 7, 1.2, 42 - i * 2, '#d8d1c3'); b.flat('grass', M, x + 5.2 - 0, 1.23 + i * 1.2, 24, 3.4, 40 - i * 2, '#eaffc4', 0.15); }
     for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) tree(b, new T.Matrix4().makeTranslation(-15.5 - i * 7, 1.2 + i * 1.2, 0), 0, 10 + j * 13 + (i % 2) * 4, 5 + r() * 2, r);
-    for (const [x, z] of [[-9, 2], [-9, 20], [-9, 38], [-9, 56], [9, -20], [9, -32], [-12, 72], [-26, 74], [12, 74]]) tree(b, M, x, z, 5.4 + r() * 1.6, r, 'cherry');
+    for (const [x, z] of [[-9, 2], [-9, 20], [-9, 38], [-9, 56], ...(EG ? [] : [[9, -20], [9, -32]]), [-12, 72], [-26, 74], [12, 74]]) tree(b, M, x, z, 5.4 + r() * 1.6, r, 'cherry');
     for (let i = 0; i < 26; i++) person(b, new T.Matrix4().makeRotationY(r() * 6).setPosition(-9.5 - r() * 3 + (i % 5 === 0 ? 17.5 : 0), 0, -14 + r() * 84), 0, 0, r);
     // JR宇都宮駅と東北新幹線の高架
     b.box('office', M, -92, 11, 22, 26, 22, 120, '#f0e9dc', { uvs: 1 / 13 }); b.box('glass', M, -78.6, 10, 30, 2, 15, 60, '#fff', { uvs: 1 / 13 }); b.box('plain', M, -90, 22.6, 22, 32, 1.2, 124, '#8f9599');
@@ -1764,7 +1787,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
     // 通りの南側と背景
     const row = [['hotel', 40, 24], ['office', 32, 20], ['apart', 44, 24], ['hotel', 37, 20], ['glass', 28, 26]]; let x = -52;
     for (const [k, h, w] of row) { building(b, new T.Matrix4().makeTranslation(x + w / 2, 0, 130), w - 1.5, h, 20, k, r, -1, true); x += w; }
-    for (const [k, h, X, Z, w] of [['apart', 46, 88, 20, 30], ['hotel', 38, 86, -46, 26], ['office', 30, 34, -62, 34], ...PLT ? [] : [['apart', 42, -6, -120, 40], ['hotel', 34, 60, -120, 30], ['office', 26, -50, -122, 34], ['apart', 38, -20, 176, 36], ['office', 28, 30, 180, 30]]]) building(b, new T.Matrix4().makeTranslation(X, 0, Z), w, h, 24, k, r, 1, false);
+    for (const [k, h, X, Z, w] of [['apart', 46, 88, 20, 30], ['hotel', 38, 86, -46, 26], ...(EG ? [] : [['office', 30, 34, -62, 34]]), ...PLT ? [] : [['apart', 42, -6, -120, 40], ['hotel', 34, 60, -120, 30], ['office', 26, -50, -122, 34], ['apart', 38, -20, 176, 36], ['office', 28, 30, 180, 30]]]) building(b, new T.Matrix4().makeTranslation(X, 0, Z), w, h, 24, k, r, 1, false);
     for (let i = 0; i < 4; i++) carStatic(b, new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-60 + i * 5.4, 0.01, 74), ['#16181c', '#e8e6df', '#f3c400', '#24364f'][i]);
   }
   let carNo = 0;
@@ -2662,7 +2685,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   }
   function plateauTown(b, grp, ci) {
     const r = rng(ci + 5201), wst = ci < 0, Lb = [b, b.hb, b.lb].filter(Boolean), lift = f => Lb.forEach(q => { q.lift = f; }); if (wst) lift(WESTG.lift(ci));
-    (wst ? (PR[ci] || []).flatMap(WESTG.cut) : PR[ci] || []).forEach(([a, i]) => { const w = a[0] / 10, P = wst ? fine(unpack(a, 2), 9) : unpack(a, 2).map(p => [p[0] - RO[0], p[1] - RO[1]]), y = -0.03 + w * 0.001 + (i % 5) * 0.002; strip(b, 'asphalt', P, 0, w, y, w < 4 ? '#e9e4d8' : '#e8e8e6'); if (w > 5) { const Q = fine(P, 6); for (const k of [-1, 1]) strip(b, 'paint', Q, k * (w / 2 - 0.35), 0.12, y + 0.018, WHITE); if (w >= 8) for (let j = 0; j + 1 < Q.length; j += 2) strip(b, 'paint', [Q[j], Q[j + 1]], 0, 0.13, y + 0.018, WHITE); } });
+    (wst ? (PR[ci] || []).flatMap(WESTG.cut) : ci === 0 && WD ? (PR[0] || []).flatMap(WESTG.cutE) : PR[ci] || []).forEach(([a, i]) => { const w = a[0] / 10, P = wst ? fine(unpack(a, 2), 9) : unpack(a, 2).map(p => [p[0] - RO[0], p[1] - RO[1]]), y = -0.03 + w * 0.001 + (i % 5) * 0.002; strip(b, 'asphalt', P, 0, w, y, w < 4 ? '#e9e4d8' : '#e8e8e6'); if (w > 5) { const Q = fine(P, 6); for (const k of [-1, 1]) strip(b, 'paint', Q, k * (w / 2 - 0.35), 0.12, y + 0.018, WHITE); if (w >= 8) for (let j = 0; j + 1 < Q.length; j += 2) strip(b, 'paint', [Q[j], Q[j + 1]], 0, 0.13, y + 0.018, WHITE); } });
     for (const n in GLB.plateau) if (n.startsWith('C' + ci + '_')) GLB.plateau[n].prims.forEach(p => b.mesh(p.m.slice(4), ci === 0 && WD ? WESTG.trim(p.g) : p.g));
     const EXT = ci === -3 ? new Set(WESTG.extra()) : null; [...PW[ci] || [], ...EXT || []].forEach(a => {
       const ext = EXT && EXT.has(a); if (ci === 0 && WD && (WESTG.hit(a) || WESTG.mine(a))) return; if (ext) lift(null); else if (wst) { if (WESTG.gone(a)) return; lift(WESTG.flat(a)); }
@@ -2917,7 +2940,7 @@ float rkBump = 0.0;`).replace('#include <map_fragment>', `
   const mmCanvas = document.getElementById('minimap');
   const mmCtx = mmCanvas.getContext('2d');
   // 西側の区画を組み立てる部品（js/west.js）
-  if (WD) WESTG = window.LRT_WEST({ kitTower: (...a) => KIT && kitTower(...a), T, clamp, WD, WEST, WEND, CH, STATIONS, PLT, KIND, MAT, tier: () => Q.tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, midUse, isleOff, railK, wAt, YEL, WHITE, CARCOL });
+  if (WD) WESTG = window.LRT_WEST({ crop, kitTower: (...a) => KIT && kitTower(...a), T, clamp, WD, WEST, WEND, CH, STATIONS, PLT, KIND, MAT, tier: () => Q.tier, sampleRoute, terrainY, railY, deckY, frame, rng, pick, tree, tuft, person, carStatic, strip, fine, unpack, projS, RO, RM, RA, bigSign, stationSign, wayMat, planeG, crossings, nearCross, midUse, isleOff, railK, wAt, YEL, WHITE, CARCOL });
   let mmPts = [], minX, maxX, minZ, maxZ; // 走っている系統の範囲だけを大きく描く。
   function mmFit(a, z) { mmPts = []; minX = minZ = 1e9; maxX = maxZ = -1e9; for (let s = a; ; s = Math.min(z, s + 50)) { const p = sampleRoute(s); mmPts.push(p); minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); if (s >= z) break; } }
 
@@ -3170,7 +3193,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     if (!gl2) t = 'low';
     Q.tier = t; Q.skip = 1.5; Q.acc = Q.n = Q.bad = 0;
     const vw = viewport.clientWidth || innerWidth, vh = viewport.clientHeight || innerHeight, dpr = window.devicePixelRatio || 1, cap = { high: 2.4e6, mid: 1.2e6, low: 1.0e6 }[t];
-    renderer.setPixelRatio(Math.min(t === 'high' ? 2 : dpr, { high: 2, mid: 1.6, low: 1.5 }[t], Math.max(0.7, Math.sqrt(cap / (vw * vh))))); renderer.setSize(vw, vh);
+    renderer.setPixelRatio(Math.min(t === 'high' ? 2 : dpr, { high: 2, mid: 1.6, low: 1.5 }[t], Math.max(0.7, Math.sqrt(cap / (vw * vh))))); renderer.setSize(vw, vh, false); // 大きさは CSS の 100% に任せる（iOS でアドレスバーが動いたとき、古い px のまま帯が残るため）
     const sm = { high: 3072, mid: 2048, low: 1024 }[t]; if (keyLight.shadow.mapSize.x !== sm) { keyLight.shadow.mapSize.set(sm, sm); if (keyLight.shadow.map) { keyLight.shadow.map.dispose(); keyLight.shadow.map = null; } }
     renderer.toneMapping = t === 'low' ? T.ACESFilmicToneMapping : T.NoToneMapping;
     WET.uReflOn.value = 0; WET.uRefl.value = blackTex; sizePost();
@@ -3205,7 +3228,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }
   const BLOOM_K = 5.4; // 段ごとの足し合わせから MipmapBlur の平均へ変わったぶんの強さ合わせ
   function renderFrame(t, FS, y) {
-    watchFps();
+    watchFps(); MAT.pool.opacity = ENV[GAME.env].pool * clamp(1 - (camera.position.y - y - 14) / 60, 0.12, 1); // 街灯の光だまりは、高空から見ると白いもやに見えるので薄くする
     const inCab = GAME.camMode === 'cab' && !WALK.on; allCones.forEach(cn => { cn.material.visible = !inCab; });
     if (Q.tier === 'low') { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
     const o = Q.rt, E = ENV[GAME.env]; let did = false; WET.uPlane.value = y;
@@ -3532,6 +3555,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     applyTier(Q.tier); camera.aspect = w / h; camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
+  { let w0 = 0, h0 = 0, tm = 0; const chk = () => { clearTimeout(tm); tm = setTimeout(() => { const w = viewport.clientWidth, h = viewport.clientHeight; if (w && h && (w !== w0 || h !== h0)) { w0 = w; h0 = h; resize(); } }, 60); }; if (window.ResizeObserver) new ResizeObserver(chk).observe(viewport); if (window.visualViewport) visualViewport.addEventListener('resize', chk); }
   Q.tier = Q.mode === 'auto' ? autoTier() : Q.mode; resize(); setEnv('rain'); updateLeversUI();
   if (FLEET) FLEET.seal();
   for (let i = 0, n = -1; chunks.size !== n; i++) { n = chunks.size; await BOOT.step(0.72 + 0.045 * Math.min(i, 5), '宇都宮の街をつくっています'); updateChunks(GAME.sHero, 1); }
@@ -3831,6 +3855,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }
   // 動作確認用（URL に ?debug を付けたときだけ）
   if (/[?&]debug\b/.test(location.search)) window.__LRT = { GAME, OWN, WALK, heroTrain, oppTrain, renderer, scene, camera, controls, snapCam, setEnv, SIGT, XROAD, projS, RO, unpack, XC, turnPath, crossPath, PLAT, BAY, phaseAt, setDir: d => { if (GAME.dir !== d) document.getElementById('btn-dir').click(); }, startRoute, useRoute, gradeAt, MAT, railUp, surfY, isStreet, isleOff, edgeOut, overTrack, WD, WEST, WESTG, railY, terrainY, deckY, E0, walkGo, walkView, walkEnter, walkLeave, setNotch, toggleDoors, signals, trafficCars, chunks, Q, STATIONS, MAT, ENV, applyTier, T, sampleRoute, poleLat, nearCross, nearX, ROUTE_LEN, LIMIT_ZONES, lineCap, get ready() { return BOOT.done; } };
+  let last = null; // 追従カメラの前回位置。?route= で開くと下の startRoute がすぐ使うので、先に用意する
   // 路線の選択：起動したときと、右上の「路線」ボタンで開く。URL の ?route=west|all|east（&rev=1 で逆向き）でも選べる
   {
     const M = document.getElementById('route-menu'), open = v => { M.hidden = !v; }, q = new URLSearchParams(location.search), k = q.get('route');
@@ -3840,7 +3865,6 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     if (WD && ROUTES[k]) startRoute(k, q.get('rev') === '1'); else if (WD && !q.has('debug')) open(true);
   }
   const clock = new T.Clock(); let frames = 0;
-  let last = null;
   function resetFollow() { last = null; }
   const stopMark = new T.Group(); scene.add(stopMark);
   { const m = new T.Mesh(new T.PlaneGeometry(0.7, 2.7), new T.MeshBasicMaterial({ color: 0x18e07a, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); m.rotation.x = -Math.PI / 2; stopMark.add(m); }

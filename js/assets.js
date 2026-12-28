@@ -4,7 +4,7 @@
   const T = window.THREE, $ = id => document.getElementById(id);
   const CDN = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/gltf/';
   // 値は進み具合の計算に使うおおよそのバイト数
-  const FILES = { west_center: 150696, jr_portal: 685556, bridge_parts: 10212, car_end: 1292276, car_mid: 486072, bellows: 18316, station_shelter: 101952, catenary_pole: 41264, signals: 105180, street_tree: 203584, traffic_cars: 196684, passenger: 660920, streetscape: 316548, buildings_hero: 112972, landmarks: 893620, plateau: 337524, yoto: 553592, jr_station_crossing: 769036, oya_scenery: 840504, west_town: 166080 };
+  const FILES = { west_center: 150696, jr_portal: 685556, bridge_parts: 10212, car_end: 1239944, car_mid: 486072, bellows: 18316, station_shelter: 101952, catenary_pole: 41264, signals: 105180, street_tree: 203584, traffic_cars: 196684, passenger: 660920, streetscape: 316548, buildings_hero: 112972, landmarks: 893620, plateau: 337524, yoto: 553592, jr_station_crossing: 769036, oya_scenery: 1516808, east_gate: 175600, west_town: 166080 };
   const TIMEOUT = 30000, LOAD_SHARE = 0.45;
   const B = window.LRT_BOOT = { done: false, missing: [], shown: 0 };
 
