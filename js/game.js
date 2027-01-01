@@ -2209,12 +2209,13 @@ vec3 rkT(vec3 p, vec3 w){ return (texture2D(rkC, p.zy) * w.x + texture2D(rkC, p.
   const XC = { c: 0, cars: [] };
   if (FLEET) for (let i = 0; i < 8; i++) { const kind = CARK[(i * 3 + 1) % 7]; XC.cars.push({ mesh: FLEET.add(i === 5 ? 'Truck' : 'Car_' + kind, i === 5 ? '#d5d8d8' : CARCOL[(i * 7 + 2) % 12], scene), e: i % 2 ? 1 : -1, u: 0, v: 7, L: i === 5 ? 3.4 : CARS[kind].L, max: 8.5 + (i % 3) }); }
   function updateCross(dt, FS) { // 交差道路の車：いちばん近い信号交差点で、交差側が青（D）のときだけ渡る
-    let g = null, m = 1e9; signals.forEach(q => { if (q.cross && !q.side && isStreet(q.s)) { const d = Math.abs(q.s - FS) - (q.s === XC.c ? 30 : 0); if (d < m) { m = d; g = q; } } });
+    let g = null, m = 1e9; signals.forEach(q => { if (q.cross && !q.side && isStreet(q.s)) { const d = Math.abs(q.s - FS) - (q.s === XC.c ? 30 : 0); if (d < m) { m = d; g = q; } } }); const own = INC.crossing(); if (own) { g = own; m = 0; }
     const fresh = g && g.s !== XC.c; if (g) XC.c = g.s;
     XC.cars.forEach((x, i) => {
+      if (x.inc) return; if (INC.frozen(x.mesh)) { x.v = 0; return; }
       const q = g && m < 420 && crossPath(g.s, x.e); if (!q) { x.mesh.visible = false; return; }
-      if (fresh || x.u > q.len) { const last = XC.cars.reduce((t, o) => o !== x && o.e === x.e ? Math.min(t, fresh && o.i0 !== g.s ? 1e9 : o.u) : t, 1e9); x.u = fresh ? Math.max(0, q.stop - 4 - (i >> 1) * 13) : Math.min(0, last - 12 - Math.random() * 16); x.i0 = g.s; x.new = true; }
-      let lim = 99; const d = q.stop - x.u - x.L; if (!(g.ph === 'D' && g.rem > 3.6) && d > -1 && d < 40) lim = Math.max(0, d);
+      if (fresh || x.u > q.len) { const last = XC.cars.reduce((t, o) => o !== x && o.e === x.e ? Math.min(t, fresh && o.i0 !== g.s ? 1e9 : o.u) : t, 1e9); x.u = fresh ? Math.max(0, q.stop - 4 - (i >> 1) * 13 - INC.queue(g.s, x.e)) : Math.min(0, last - 12 - Math.random() * 16); x.i0 = g.s; x.new = true; }
+      let lim = 99; const d = q.stop - x.u - x.L; if ((!(g.ph === 'D' && g.rem > 3.6) || INC.blocks(g.s)) && d > -1 && d < 40) lim = Math.max(0, d); lim = Math.min(lim, INC.room(q, g.s, x.e, x.u, x.L));
       XC.cars.forEach(o => { if (o === x || o.e !== x.e) return; const w = o.u - x.u - o.L - x.L - 1.8; if (o.u > x.u && w < 40) lim = Math.min(lim, Math.max(0, w)); });
       const want = lim < 40 ? Math.min(x.max, Math.sqrt(lim * 4)) : x.max; x.v += clamp(want - x.v, -5 * dt, 1.7 * dt); if (lim <= 0.2) x.v = 0; x.u += x.v * dt;
       x.mesh.visible = x.u > 0 && x.u < q.len; if (x.mesh.visible) { onPath(q, x.u, x.mesh, x.new ? -1 : dt); x.new = false; }
@@ -2230,7 +2231,7 @@ vec3 rkT(vec3 p, vec3 w){ return (texture2D(rkC, p.zy) * w.x + texture2D(rkC, p.
       return false;
     }
     if (T0.u < 0) { if ((T0.c - tc.s) * tc.dir > 12) return false; T0.u = Math.max(0, 12 - (T0.c - tc.s) * tc.dir); }
-    let lim = 99; trafficCars.forEach(o => { if (o !== tc && o.turn && o.turn.q === T0.q && o.turn.u > T0.u) lim = Math.min(lim, Math.max(0, o.turn.u - T0.u - o.L - tc.L - 1.8)); });
+    let lim = 99; trafficCars.forEach(o => { if (o !== tc && o.turn && o.turn.q === T0.q && o.turn.u > T0.u) lim = Math.min(lim, Math.max(0, o.turn.u - T0.u - o.L - tc.L - 1.8)); }); lim = Math.min(lim, INC.room(T0.q, T0.c, null, T0.u, tc.L));
     const want = Math.min(T0.u < 24 ? 6.2 : 9.5, Math.sqrt(lim * 4)); tc.v += clamp(want - tc.v, -5 * dt, 2.2 * dt); T0.u += tc.v * dt;
     if (T0.u < T0.q.len && Math.abs(T0.c - FS) < 330) { tc.mesh.visible = true; onPath(T0.q, T0.u, tc.mesh, dt); return true; }
     T0.u = T0.q.len + 1; tc.mesh.visible = false; const ns = FS - tc.dir * (250 + Math.random() * 70); if (!trafficCars.some(o => o !== tc && o.lat === tc.lat && Math.abs(o.s - ns) < 14)) { tc.s = ns; tc.turn = null; tc.seen = 0; }
@@ -3355,6 +3356,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     ensureAudio();
     const next = clamp(Math.round(raw), -5, 4);
     const prev = getNotch();
+    if (INC.locked) return; // 事故処理のあいだは操作できない
     if (GAME.atsLocked && next > -5 && GAME.speed > 0.05) {
       showBanner('ATS作動中', '完全停車後に解除されます', '#ef4444'); return;
     }
@@ -3403,7 +3405,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   // ドア：押してから動き出すまで [閉, 開] と、動いている時間。実録音の駆動音の長さに合わせてある
   const DOOR_LAG = [1.1, 0.35], DOOR_RUN = [1.55, 1.5];
   function toggleDoors() {
-    ensureAudio();
+    ensureAudio(); if (INC.locked) return;
     if (GAME.speed > 0.25) { showBanner('停車確認', '停車してからドアを開けてください', '#ef4444'); return; }
     if (ownBusy()) { showBanner('乗降中', 'お客様の乗り降りが終わるまでお待ちください', '#f59e0b'); return; }
     if (!GAME.doorsOpen && GAME.phase === 'DRIVING') { const d = toStop(); if (d > SUI.OK && d < SUI.NEAR) { AU.nudge(); GAME.askDoor = GAME.nudged = true; SUI.shake(); return; } }
@@ -3411,7 +3413,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     document.getElementById('btn-doors').classList.toggle('active', GAME.doorsOpen);
     if (soundEnabled) { ensureAudio(); sndDoor(GAME.doorsOpen); }
     if (GAME.doorsOpen && GAME.phase === 'STOPPED') {
-      GAME.phase = 'BOARDED'; GAME.boardTimer = 1.6; scoreStop();
+      GAME.phase = 'BOARDED'; GAME.boardTimer = 1.6; scoreStop(); if (GAME.targetIdx === (GAME.dir > 0 ? GAME.hi : GAME.lo)) arrive();
       document.getElementById('mission-status').textContent = 'お客様乗降中...';
     } else if (!GAME.doorsOpen && GAME.phase === 'BOARDED') {
       const next = GAME.targetIdx + GAME.dir;
@@ -3427,8 +3429,15 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     }
   }
 
+  // 終点：無事故ボーナスを加え、停車の得点カードのあとにリザルトを出す
+  function arrive() {
+    const { bonus, stats } = INC.finish(), done = Object.values(GAME.done), n = GAME.hi - GAME.lo, to = STATIONS[GAME.targetIdx].name; GAME.score += bonus;
+    const rows = [['停車した停留場', `${done.filter(v => v !== 'MISS').length} / ${n}`], ['無事故ボーナス', stats.hits ? '0点（接触事故あり）' : stats.full ? `+${stats.clean}点` : '対象外（途中から運転）', stats.hits ? 'bad' : stats.full ? 'good' : ''], ['ヒヤリハット回避', `${stats.near}回（+${stats.nearPts}点）`, stats.near ? 'good' : ''], ['接触事故', `${stats.hits}回`, stats.hits ? 'bad' : 'good'], ['信号冒進', `${stats.runs}回`, stats.runs ? 'bad' : 'good'], ['遅延', stats.delay ? `+${stats.delay}秒` : 'なし', stats.delay ? 'bad' : 'good']];
+    SUI.result({ to, rows, score: GAME.score });
+  }
+  const horn = () => { AU.horn(); INC.horn(); };
   document.getElementById('btn-doors').addEventListener('click', toggleDoors);
-  document.getElementById('btn-horn').addEventListener('click', () => AU.horn());
+  document.getElementById('btn-horn').addEventListener('click', horn);
   document.getElementById('btn-eb-quick').addEventListener('click', () => setBrake(5));
   document.getElementById('btn-sound').addEventListener('click', e => {
     soundEnabled = !soundEnabled;
@@ -3447,6 +3456,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     applyLights();
   });
   document.getElementById('btn-dir').addEventListener('click', () => {
+    if (INC.locked) return;
     if (GAME.speed > 0.3) { showBanner('停車確認', '停車してから折り返してください', '#f59e0b'); return; }
     GAME.dir *= -1; onReverse(); retarget();
     showBanner('折返し', endName() + '行', '#38bdf8');
@@ -3460,7 +3470,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }
   function useRoute(k) { const r = ROUTES[k]; GAME.route = k; GAME.lo = r.lo; GAME.hi = r.hi; destSet = { 1: destEnd[r.e], '-1': destEnd[r.o] }; mmFit(STATIONS[r.lo].s - 10, STATIONS[r.hi].s + 10); }
   function startRoute(k, rev) { // 系統を選んで、始発の停留場から運転を始める
-    if (WALK.on) walkLeave(false); useRoute(k); const d = ROUTES[k].dir * (rev ? -1 : 1); GAME.dir = d; const i = d > 0 ? GAME.lo : GAME.hi;
+    if (WALK.on) walkLeave(false); SUI.closeResult(); useRoute(k); const d = ROUTES[k].dir * (rev ? -1 : 1); GAME.dir = d; const i = d > 0 ? GAME.lo : GAME.hi;
     Object.assign(GAME, { sHero: STATIONS[i].s, targetIdx: i + d, speed: 0, pwr: 0, brk: 2, doorsOpen: false, phase: 'READY', atsLocked: false, over: false, score: 0, shown: 0, viol: 0 }); document.getElementById('btn-doors').classList.remove('active'); resetApproach(); updateLeversUI(); onReverse(); updateChunks(GAME.sHero, 99);
     document.getElementById('mission-status').textContent = 'レバーを下に下げて発車！'; showBanner(endName() + ' 行', `${STATIONS[i].name} から出発`, '#38bdf8');
   }
@@ -3468,7 +3478,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   function onReverse() {
     GAME.done = {}; GAME.combo = 0; GAME.phase = GAME.phase === 'STOPPED' ? 'DRIVING' : GAME.phase; SUI.say(''); SUI.door(false);
     GAME.oppOn = true; GAME.sOpp = GAME.sHero + GAME.dir * 700; GAME.over = false; GAME.gapT = 0;
-    heroTrain.placeAt(GAME.sHero, GAME.dir); snapCam(GAME.camMode); resetFollow();
+    heroTrain.placeAt(GAME.sHero, GAME.dir); snapCam(GAME.camMode); resetFollow(); INC.begin();
   }
   // Camera Presets
   const CAM_PRESETS = {
@@ -3547,7 +3557,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') setNotch(getNotch() + 1); // Down = Accel
     else if (e.key === ' ') { e.preventDefault(); setNotch(-5); }                                // Space = EB
     else if (e.key === 'd' || e.key === 'D') toggleDoors();
-    else if (e.key === 'h' || e.key === 'H') AU.horn();
+    else if ((e.key === 'h' || e.key === 'H') && !e.repeat) horn();
   });
 
   function resize() {
@@ -3557,6 +3567,9 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   window.addEventListener('resize', resize);
   { let w0 = 0, h0 = 0, tm = 0; const chk = () => { clearTimeout(tm); tm = setTimeout(() => { const w = viewport.clientWidth, h = viewport.clientHeight; if (w && h && (w !== w0 || h !== h0)) { w0 = w; h0 = h; resize(); } }, 60); }; if (window.ResizeObserver) new ResizeObserver(chk).observe(viewport); if (window.visualViewport) visualViewport.addEventListener('resize', chk); }
   Q.tier = Q.mode === 'auto' ? autoTier() : Q.mode; resize(); setEnv('rain'); updateLeversUI();
+  // 交差点の出来事（車の進入・歩行者の信号無視・接触の処理）。まとめ描きの台数を決める seal の前に用意する
+  const INC = window.LRT_INCIDENT_SCENE({ T, GAME, walking: () => WALK.on, XC, SUI, AU, CARS, signals, trafficCars, STATIONS, TRAM_HALF, LIMIT_ZONES, sampleRoute, crossPath, onPath, scene, camera, walker, walkPose, crewStand: p => crewStand(p), updateLeversUI, showBanner, penalty,
+    makeCar: (kind, hex) => { if (FLEET) return FLEET.add('Car_' + kind, hex, scene); const g = new T.Group(), b = new Batch(); carInto(b, ID, hex, kind, 0); b.build(g); scene.add(g); return g; } });
   if (FLEET) FLEET.seal();
   for (let i = 0, n = -1; chunks.size !== n; i++) { n = chunks.size; await BOOT.step(0.72 + 0.045 * Math.min(i, 5), '宇都宮の街をつくっています'); updateChunks(GAME.sHero, 1); }
   heroTrain.placeAt(GAME.sHero, GAME.dir); oppTrain.placeAt(GAME.sOpp, -1);
@@ -3639,7 +3652,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       if (was < 1 && OPP.t >= 1) flip(true, 'chime');
       if (!last && was < 9 && OPP.t >= 9) flip(false, 'chime');
       // 発車：すぐ前の信号が青になるまで停留場で待つ
-      if (!last && OPP.t >= 11 && !signals.some(g => (g.isRed || g.isYellow) && !(g.only && g.only !== od) && (d => d > -1 && d < 40)((g.s - od * g.half - GAME.sOpp) * od - TRAM_HALF))) { OPP.done = OPP.at; OPP.at = -1; }
+      if (!last && OPP.t >= 11 && !signals.some(g => (g.isRed || g.isYellow || INC.holdOpp(g.s)) && !(g.only && g.only !== od) && (d => d > -1 && d < 40)((g.s - od * g.half - GAME.sOpp) * od - TRAM_HALF))) { OPP.done = OPP.at; OPP.at = -1; }
     }
     OPP.prog += ((OPP.open ? 1 : 0) - OPP.prog) * Math.min(1, dt * 5.5);
     const a = clamp(OPP.prog / 0.28, 0, 1), b = clamp((OPP.prog - 0.22) / 0.78, 0, 1);
@@ -3731,7 +3744,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       GAME.sHero = clamp(WALK.s, SMIN, TRACK_END - 16); GAME.pwr = 0; GAME.brk = 2; GAME.speed = 0; GAME.doorsOpen = false; GAME.atsLocked = false;
       W$('btn-doors').classList.remove('active');
       if (GAME.sHero < STATIONS[GAME.lo].s - 25 || GAME.sHero > STATIONS[GAME.hi].s + 25) useRoute('all'); // 系統の外なら直通にする
-      retarget(); GAME.done = {}; GAME.phase = 'DRIVING'; resetApproach(); updateLeversUI();
+      retarget(); GAME.done = {}; GAME.phase = 'DRIVING'; resetApproach(); updateLeversUI(); INC.begin();
       W$('mission-status').textContent = 'レバーを下に下げて発車！';
     } else Object.assign(GAME, WALK.keep);
     GAME.over = false; GAME.sOpp = GAME.sHero + GAME.dir * 700;
@@ -3854,14 +3867,14 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     cabCams(t);
   }
   // 動作確認用（URL に ?debug を付けたときだけ）
-  if (/[?&]debug\b/.test(location.search)) window.__LRT = { GAME, OWN, WALK, heroTrain, oppTrain, renderer, scene, camera, controls, snapCam, setEnv, SIGT, XROAD, projS, RO, unpack, XC, turnPath, crossPath, PLAT, BAY, phaseAt, setDir: d => { if (GAME.dir !== d) document.getElementById('btn-dir').click(); }, startRoute, useRoute, gradeAt, MAT, railUp, surfY, isStreet, isleOff, edgeOut, overTrack, WD, WEST, WESTG, railY, terrainY, deckY, E0, walkGo, walkView, walkEnter, walkLeave, setNotch, toggleDoors, signals, trafficCars, chunks, Q, STATIONS, MAT, ENV, applyTier, T, sampleRoute, poleLat, nearCross, nearX, ROUTE_LEN, LIMIT_ZONES, lineCap, get ready() { return BOOT.done; } };
+  if (/[?&]debug\b/.test(location.search)) window.__LRT = { GAME, OWN, WALK, heroTrain, oppTrain, renderer, scene, camera, controls, snapCam, setEnv, SIGT, XROAD, projS, RO, unpack, XC, turnPath, crossPath, PLAT, BAY, phaseAt, setDir: d => { if (GAME.dir !== d) document.getElementById('btn-dir').click(); }, startRoute, useRoute, gradeAt, MAT, railUp, surfY, isStreet, isleOff, edgeOut, overTrack, WD, WEST, WESTG, railY, terrainY, deckY, E0, walkGo, walkView, walkEnter, walkLeave, setNotch, toggleDoors, signals, trafficCars, chunks, Q, STATIONS, INC, ENV, applyTier, T, sampleRoute, poleLat, nearCross, nearX, ROUTE_LEN, LIMIT_ZONES, lineCap, get ready() { return BOOT.done; } };
   let last = null; // 追従カメラの前回位置。?route= で開くと下の startRoute がすぐ使うので、先に用意する
   // 路線の選択：起動したときと、右上の「路線」ボタンで開く。URL の ?route=west|all|east（&rev=1 で逆向き）でも選べる
   {
     const M = document.getElementById('route-menu'), open = v => { M.hidden = !v; }, q = new URLSearchParams(location.search), k = q.get('route');
     M.addEventListener('click', e => { const b = e.target.closest('[data-route]'); if (b) { ensureAudio(); open(false); startRoute(b.dataset.route, b.dataset.rev === '1'); } else if (e.target.closest('#route-close')) open(false); });
-    document.getElementById('btn-route').addEventListener('click', () => { if (GAME.speed > 0.3) { showBanner('停車確認', '停車してから路線を選んでください', '#f59e0b'); return; } open(true); });
-    if (!WD) document.getElementById('btn-route').hidden = true; useRoute('east');
+    document.getElementById('btn-route').addEventListener('click', () => { if (INC.locked) return; if (GAME.speed > 0.3) { showBanner('停車確認', '停車してから路線を選んでください', '#f59e0b'); return; } open(true); });
+    if (!WD) document.getElementById('btn-route').hidden = true; useRoute('east'); INC.begin();
     if (WD && ROUTES[k]) startRoute(k, q.get('rev') === '1'); else if (WD && !q.has('debug')) open(true);
   }
   const clock = new T.Clock(); let frames = 0;
@@ -3874,7 +3887,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 
     // Real-scale 1:1 physics (m/s & m/s^2)
     const capKmh = lineCap(GAME.sHero), powerAccel = traction(GAME.pwr, GAME.speed, capKmh / 3.6);
-    const brakeDecel = GAME.brk === 5 ? 4.8 : GAME.brk * 0.80;
+    const brakeDecel = INC.locked ? INC.decel : GAME.brk === 5 ? 4.8 : GAME.brk * 0.80;
     // 坂：重力の線路方向の成分。上りで減速、下りで加速する
     const gr = gradeAt(GAME.sHero) * GAME.dir, slope = -GRAV * gr / Math.hypot(1, gr); GAME.grade += (gr - GAME.grade) * Math.min(1, dt * 6);
     const still = GAME.speed < 0.02, held = GAME.doorsOpen || GAME.doorProg > 0.01 || GAME.brk > 0 || (GAME.phase !== 'DRIVING' && !GAME.pwr);
@@ -3896,7 +3909,7 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     // 対向列車も信号を守る：赤は必ず停止線の手前で止まり、黄は無理なく止まれるときだけ止まる
     const od = -GAME.dir; GAME.oppHold = false;
     for (const g of signals) {
-      if (!(g.isRed || g.isYellow) || (g.only && g.only !== od)) continue;
+      const hold = INC.holdOpp(g.s); if (!(g.isRed || g.isYellow || hold) || (g.only && g.only !== od)) continue;
       const d = (g.s - od * g.half - GAME.sOpp) * od - TRAM_HALF - 1.2; if (d < -1 || d > 170) continue;
       const v = GAME.vOpp, lim = d < 0.3 ? 0 : Math.sqrt(2 * 1.2 * d);
       if (v > lim && (g.isRed || v * v <= 2 * 1.35 * Math.max(d, 0.01))) { GAME.vOpp = lim; GAME.oppHold = true; }
@@ -3994,9 +4007,9 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         GAME.pwr = 0;
         GAME.brk = 5;
         updateLeversUI();
-        penalty(300);
+        penalty(300); INC.ran(sg);
         playFanfare(false);
-        GAME.sigWait = null; showBanner('ATS 緊急停止!', sg.lrt ? '黄矢印が出ていないのに進入  強制EB  -300 pts' : '赤信号冒進のため強制EB  -300 pts', '#ef4444', null, 3600);
+        GAME.sigWait = null; showBanner('信号冒進 -300点', sg.lrt ? '黄矢印が出ていないのに進入　ATSが緊急停止' : '赤信号で進入　ATSが緊急停止', '#ef4444', null, 3600);
       } else if (Math.abs(dAhead) > 25) {
         sg.warned = false;
       }
@@ -4004,6 +4017,8 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       if (sg.isRed && GAME.speed < 0.05 && dAhead > 0.2 && dAhead < 18 && GAME.phase === 'DRIVING') GAME.sigWait = sg;
       if (GAME.sigWait === sg && dAhead < -1) { GAME.sigWait = null; if (!sg.warned && !sg.isRed) { GAME.score += 50; showBanner('信号よし！', sg.lrt ? '黄矢印を確認して進行  +50 pts' : '青を確認して進行  +50 pts', '#facc15', null, 1800); } }
     });
+
+    INC.step(dt, t);
 
     // Update Signal & 30km/h Limit HUD Badge
     const sigDot = document.getElementById('sig-dot');
@@ -4119,9 +4134,10 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 
     // 並走車：道路のある区間だけを走り、赤信号と前の車で止まる
     trafficCars.forEach(tc => {
+      if (tc.inc) return; if (INC.frozen(tc.mesh)) { tc.v = 0; return; }
       if (turning(tc, dt, FS)) return;
       let lim = 99; const ln = laneOf(tc);
-      signals.forEach(sg => { if (!sg.cross || (tc.turn && tc.turn.c === sg.s ? sg.ph === 'C' && sg.rem > 1.2 : sg.carGo)) return; const d = (sg.s - tc.dir * 13.5 - tc.s) * tc.dir - tc.L; if (d > -1 && d < 45) lim = Math.min(lim, d); });
+      signals.forEach(sg => { if (!sg.cross || (!INC.blocks(sg.s) && (tc.turn && tc.turn.c === sg.s ? sg.ph === 'C' && sg.rem > 1.2 && (WALK.on || !INC.occupied(sg.s)) : sg.carGo))) return; const d = (sg.s - tc.dir * 13.5 - tc.s) * tc.dir - tc.L; if (d > -1 && d < 45) lim = Math.min(lim, d); });
       trafficCars.forEach(o => { if (o === tc || (o.turn && o.turn.u >= 0) || (laneOf(o) !== ln && !(o.turn && o.lat === ln && (o.turn.c - o.s) * o.dir > 47))) return; const d = (o.s - tc.s) * tc.dir - o.L - tc.L - 1.8; if (d > -o.L - tc.L && d < 40) lim = Math.min(lim, d); });
       if (tc.lat * tc.lat > 80) { // 側道は峰町交差点の信号に従う
         const d = (OVER.c - tc.dir * 17 - tc.s) * tc.dir - tc.L; if (minePhase(t).b !== 'g' && d > -1 && d < 45) lim = Math.min(lim, d);
@@ -4164,7 +4180,8 @@ float fN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     drawMinimap(pF, pOpp, GAME.targetIdx);
     if (GAME.camMode !== 'cab' && !WALK.on) controls.update();
     animateScenery(t, dt, pF);
-    renderFrame(t, FS, WALK.on ? walkY(WALK.s, walkLat(WALK.s, WALK.lat)) : pHero.y);
+    const jolt = WALK.on ? null : INC.shake(dt); // 揺れは描く間だけ足して、追従の計算に残さない
+    renderFrame(t, FS, WALK.on ? walkY(WALK.s, walkLat(WALK.s, WALK.lat)) : pHero.y); if (jolt) camera.position.sub(jolt);
     if (++frames === 3) BOOT.finish();
   });
 })().catch(e => window.LRT_BOOT ? window.LRT_BOOT.fail(e) : console.error(e));

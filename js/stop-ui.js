@@ -16,7 +16,9 @@
 </div>
 <div class="sm" id="sm" role="status"></div>
 <div class="sc" id="sc" role="status"><div class="sc-st" id="sc-st"></div><div class="sc-top"><span class="sc-rank" id="sc-rank"></span><span class="sc-err" id="sc-err"></span></div><div class="sc-rows" id="sc-rows"></div><div class="sc-sum"><span>合計</span><b id="sc-total">0</b><small>pts</small><span class="sc-plus" id="sc-plus"></span></div></div>`;
+  box.insertAdjacentHTML('afterbegin', '<div class="sa" id="sa" role="alert"><b id="sa-t"></b><span id="sa-s"></span></div>');
   document.body.appendChild(box);
+  document.body.insertAdjacentHTML('beforeend', `<div class="route-menu" id="run-result" role="dialog" aria-modal="true" aria-label="リザルト" hidden><div class="route-in rr"><h2 id="rr-t"></h2><div class="rr-rows" id="rr-rows"></div><div class="rr-sum"><span>合計</span><b id="rr-total"></b><small>pts</small></div><button type="button" class="ui-btn" id="rr-close">閉じる（折返して続ける）</button></div></div>`);
   const sg = $('sg'), sm = $('sm'), sc = $('sc'), dist = $('sg-dist'), pre = $('sg-pre'), tram = $('sg-tram'), doorBtn = $('btn-doors'), fb = $('feedback');
 
   // --- 置き場所 ---
@@ -32,10 +34,10 @@
     }
     const low = Math.min(H - g, dock && dock.left < x0 + w && dock.right > x0 ? dock.top - 8 : H);
     box.style.left = Math.round(x0) + 'px'; box.style.top = Math.round(y) + 'px'; box.style.width = Math.round(w) + 'px'; box.classList.toggle('tight', low - y < 176);
-    const busy = shown.g || shown.m || shown.c; if (fb) fb.style.top = busy ? Math.round(y + box.offsetHeight + 10) + 'px' : ''; barW = $('sg-bar').clientWidth;
+    const busy = shown.g || shown.m || shown.c || shown.a; if (fb) fb.style.top = busy ? Math.round(y + box.offsetHeight + 10) + 'px' : ''; barW = $('sg-bar').clientWidth;
   }
-  const shown = { g: false, m: '', c: false }; let barW = 0, last = '', timer = 0, roll = null;
-  addEventListener('resize', () => { if (shown.g || shown.m || shown.c) layout(); });
+  const shown = { g: false, m: '', c: false, a: '' }; let barW = 0, last = '', timer = 0, roll = null;
+  addEventListener('resize', () => { if (shown.g || shown.m || shown.c || shown.a) layout(); });
   const toggle = (e, on) => e.classList.toggle('on', on);
 
   const UI = window.LRT_STOP = { NEAR, PAST, OK, GOLD, shown };
@@ -53,6 +55,18 @@
     const key = kind + text; if (key === shown.m) return; const was = shown.m.replace(/[-+0-9.]/g, ''); shown.m = kind ? key : '';
     if (kind) { sm.textContent = text; if (was !== key.replace(/[-+0-9.]/g, '')) { sm.className = 'sm ' + kind; void sm.offsetWidth; toggle(sm, true); layout(); } } else { toggle(sm, false); layout(); }
   };
+  // 交差点の出来事：kind = warn（注意） info（退避中） crash（事故処理中。ほかの案内は隠す） safe（運転再開）、空なら消す
+  UI.alert = (kind, title = '', sub = '') => {
+    const key = kind ? kind + title + sub : ''; if (key === shown.a) return; shown.a = key; const e = $('sa'); box.classList.toggle('crash', kind === 'crash');
+    if (kind) { $('sa-t').textContent = title; $('sa-s').textContent = sub; e.className = 'sa ' + kind; void e.offsetWidth; } toggle(e, !!kind); layout();
+  };
+  // 終点のリザルト：r = { to, rows:[[見出し, 値, good/bad]], score }。停車の得点カードが消えてから出す
+  let rt = 0; const rr = $('run-result');
+  UI.result = (r, wait = 3600) => {
+    $('rr-t').textContent = `${r.to} に到着`; $('rr-rows').innerHTML = r.rows.map(([k, v, c]) => `<div><span>${k}</span><b class="${c || ''}">${v}</b></div>`).join(''); $('rr-total').textContent = r.score.toLocaleString();
+    clearTimeout(rt); rt = setTimeout(() => { rr.hidden = false; }, wait);
+  };
+  UI.closeResult = () => { clearTimeout(rt); rr.hidden = true; }; $('rr-close').addEventListener('click', UI.closeResult);
   UI.shake = () => { sm.classList.remove('shake'); void sm.offsetWidth; sm.classList.add('shake'); };
   UI.door = on => { if (doorBtn) doorBtn.classList.toggle('pulse', on); };
   // 得点カード：r = { name, rank, err, rows:[[見出し, 点]], from, to }

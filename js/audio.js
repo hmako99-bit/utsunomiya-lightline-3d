@@ -85,6 +85,8 @@
   // --- 合成した音 ---
   const play = f => (...a) => { if (!A.on) return; A.unlock(); if (!A.ready) return; try { f(T.now(), ...a); } catch (e) { console.warn('音', e); } };
   A.horn = play(t => { A.played.push('horn'); N.horn.triggerAttackRelease([370, 466.2], 0.55, t); });
+  // 接触音：鈍い衝撃と、車体のきしむ短い金属音（はでにしない）
+  A.crash = play(t => { A.played.push('crash'); N.thump.triggerAttackRelease(44, 0.16, t, 1); N.latch.triggerAttackRelease(58, 0.2, t + 0.02, 1); N.slide.triggerAttackRelease(0.22, t + 0.03, 1); N.bell.triggerAttackRelease([233, 311], 0.12, t + 0.01, 0.5); });
   A.bell = play((t, open) => (open ? [1318.5, 1046.5] : [1046.5, 1318.5, 1046.5, 1318.5]).forEach((f, i) => N.bell.triggerAttackRelease(f, 0.3, t + i * (open ? 0.32 : 0.24), 0.8)));
   A.jingle = play((t, good) => { N.jingle.set({ oscillator: { type: good ? 'triangle' : 'sawtooth' } }); (good ? [523, 659, 784, 1046] : [210, 185]).forEach((f, i) => N.jingle.triggerAttackRelease(f, 0.2, t + i * 0.1, good ? 0.8 : 0.5)); });
   // 停車OK：澄んだ2音。得点カード：評価ごとの短い旋律（PERFECT は高く駆け上がり、OVER は静かに下がる）

@@ -5,3 +5,5 @@ assets/blender/preview/
 宇都宮ライトライン*.html
 reference_photos/
 video_shots/
+node_modules/
+package-lock.json

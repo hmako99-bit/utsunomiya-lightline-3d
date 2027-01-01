@@ -1,0 +1,13 @@
+{
+  "name": "utsunomiya-lightline-3d",
+  "private": true,
+  "description": "宇都宮ライトライン 3D運転ゲーム（ビルド不要の静的サイト。ここは確認用のコマンドだけ）",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "build": "node tests/check.js",
+    "test:browser": "node tests/browser.js"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.50.0"
+  }
+}
